@@ -61,8 +61,8 @@ use crate::error::AgentError;
 use crate::model::ChatModel;
 use crate::tool::ToolDefinition;
 use crate::types::{
-    ChatResponseChunk, FunctionCall, Message, ModelRequest, ParsedToolCall, RunId,
-    StreamOptions, ThreadId, ToolCallMessage, ToolCallOutcome,
+    ChatResponseChunk, FunctionCall, Message, ModelRequest, ParsedToolCall, RunId, StreamOptions,
+    ThreadId, ToolCallMessage, ToolCallOutcome,
 };
 
 // ── AgentState ────────────────────────────────────────────────────────────────
@@ -228,7 +228,7 @@ fn metadata_flag(metadata: &serde_json::Value, key: &str) -> Option<bool> {
 }
 
 fn supports_kimi_thinking_control(model: &str) -> bool {
-    model.trim().eq_ignore_ascii_case("kimi-k2.5")
+    model.trim().eq_ignore_ascii_case("kimi-k2.5") || model.trim().eq_ignore_ascii_case("kimi-k2.6")
 }
 
 fn apply_provider_request_overrides(request: &mut ModelRequest) {
@@ -583,17 +583,38 @@ mod tests {
 
     #[test]
     fn metadata_flag_accepts_bool_and_string_values() {
-        assert_eq!(metadata_flag(&json!({ "thinking_enabled": true }), "thinking_enabled"), Some(true));
-        assert_eq!(metadata_flag(&json!({ "thinking_enabled": false }), "thinking_enabled"), Some(false));
-        assert_eq!(metadata_flag(&json!({ "thinking_enabled": "enabled" }), "thinking_enabled"), Some(true));
-        assert_eq!(metadata_flag(&json!({ "thinking_enabled": "disabled" }), "thinking_enabled"), Some(false));
+        assert_eq!(
+            metadata_flag(&json!({ "thinking_enabled": true }), "thinking_enabled"),
+            Some(true)
+        );
+        assert_eq!(
+            metadata_flag(&json!({ "thinking_enabled": false }), "thinking_enabled"),
+            Some(false)
+        );
+        assert_eq!(
+            metadata_flag(
+                &json!({ "thinking_enabled": "enabled" }),
+                "thinking_enabled"
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            metadata_flag(
+                &json!({ "thinking_enabled": "disabled" }),
+                "thinking_enabled"
+            ),
+            Some(false)
+        );
     }
 
     #[test]
     fn apply_provider_request_overrides_disables_kimi_thinking() {
         let mut request = request("kimi-k2.5", Some(json!({ "thinking_enabled": false })));
         apply_provider_request_overrides(&mut request);
-        assert_eq!(request.extra_body.get("thinking"), Some(&json!({ "type": "disabled" })));
+        assert_eq!(
+            request.extra_body.get("thinking"),
+            Some(&json!({ "type": "disabled" }))
+        );
     }
 
     #[test]

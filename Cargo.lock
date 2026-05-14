@@ -2160,6 +2160,7 @@ dependencies = [
 name = "remi-agentloop-eval"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "futures",
  "remi-agentloop-core",
  "serde",

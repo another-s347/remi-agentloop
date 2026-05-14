@@ -422,62 +422,64 @@ impl LangSmithTracer {
 
 impl Tracer for LangSmithTracer {
     fn on_run_start(&self, event: &RunStartTrace) -> impl Future<Output = ()> {
-        if self.should_skip_root_run(&event.span) {
-            return async {};
+        async move {
+            if self.should_skip_root_run(&event.span) {
+                return;
+            }
+            self.post(LangSmithRun {
+                id: event.span.span_id.0.clone(),
+                parent_run_id: Self::span_parent_id(&event.span),
+                run_type: Self::langsmith_run_type(&event.span.kind).to_string(),
+                name: Self::span_name(&event.span, "AgentLoop"),
+                inputs: serde_json::json!({
+                    "messages": event.input_messages,
+                    "model": event.model,
+                    "run_id": event.run_id,
+                }),
+                outputs: None,
+                start_time: event.timestamp.to_rfc3339(),
+                end_time: None,
+                extra: Some(serde_json::json!({
+                    "system_prompt": event.system_prompt,
+                    "thread_id": event.thread_id,
+                })),
+                session_name: self.project_name.clone(),
+                status: None,
+                error: None,
+                metadata: event.metadata.clone(),
+                usage_metadata: None,
+            });
         }
-        self.post(LangSmithRun {
-            id: event.span.span_id.0.clone(),
-            parent_run_id: Self::span_parent_id(&event.span),
-            run_type: Self::langsmith_run_type(&event.span.kind).to_string(),
-            name: Self::span_name(&event.span, "AgentLoop"),
-            inputs: serde_json::json!({
-                "messages": event.input_messages,
-                "model": event.model,
-                "run_id": event.run_id,
-            }),
-            outputs: None,
-            start_time: event.timestamp.to_rfc3339(),
-            end_time: None,
-            extra: Some(serde_json::json!({
-                "system_prompt": event.system_prompt,
-                "thread_id": event.thread_id,
-            })),
-            session_name: self.project_name.clone(),
-            status: None,
-            error: None,
-            metadata: event.metadata.clone(),
-            usage_metadata: None,
-        });
-        async {}
     }
 
     fn on_run_end(&self, event: &RunEndTrace) -> impl Future<Output = ()> {
-        self.clear_run_state(&event.run_id);
-        if self.should_skip_root_run(&event.span) {
-            return async {};
+        async move {
+            self.clear_run_state(&event.run_id);
+            if self.should_skip_root_run(&event.span) {
+                return;
+            }
+            self.patch(
+                event.span.span_id.0.clone(),
+                serde_json::json!({
+                    "outputs": {
+                        "messages": event.output_messages,
+                        "run_id": event.run_id,
+                    },
+                    "end_time": event.timestamp.to_rfc3339(),
+                    "status": match &event.status {
+                        RunStatus::Completed => "success",
+                        RunStatus::Cancelled | RunStatus::Interrupted => "interrupted",
+                        RunStatus::Error | RunStatus::MaxTurnsExceeded => "error",
+                    },
+                    "error": event.error,
+                    "usage_metadata": {
+                        "prompt_tokens": event.total_prompt_tokens,
+                        "completion_tokens": event.total_completion_tokens,
+                        "total_tokens": event.total_prompt_tokens + event.total_completion_tokens,
+                    },
+                }),
+            );
         }
-        self.patch(
-            event.span.span_id.0.clone(),
-            serde_json::json!({
-                "outputs": {
-                    "messages": event.output_messages,
-                    "run_id": event.run_id,
-                },
-                "end_time": event.timestamp.to_rfc3339(),
-                "status": match &event.status {
-                    RunStatus::Completed => "success",
-                    RunStatus::Cancelled | RunStatus::Interrupted => "interrupted",
-                    RunStatus::Error | RunStatus::MaxTurnsExceeded => "error",
-                },
-                "error": event.error,
-                "usage_metadata": {
-                    "prompt_tokens": event.total_prompt_tokens,
-                    "completion_tokens": event.total_completion_tokens,
-                    "total_tokens": event.total_prompt_tokens + event.total_completion_tokens,
-                },
-            }),
-        );
-        async {}
     }
 
     fn on_model_start(&self, event: &ModelStartTrace) -> impl Future<Output = ()> {
@@ -616,40 +618,42 @@ impl Tracer for LangSmithTracer {
     }
 
     fn on_interrupt(&self, event: &InterruptTrace) -> impl Future<Output = ()> {
-        if self.should_skip_root_run(&event.span) {
-            return async {};
+        async move {
+            if self.should_skip_root_run(&event.span) {
+                return;
+            }
+            self.patch(
+                event.span.span_id.0.clone(),
+                serde_json::json!({
+                    "extra": {
+                        "interrupts": event.interrupts,
+                        "interrupt_time": event.timestamp.to_rfc3339(),
+                        "run_id": event.run_id,
+                    },
+                }),
+            );
         }
-        self.patch(
-            event.span.span_id.0.clone(),
-            serde_json::json!({
-                "extra": {
-                    "interrupts": event.interrupts,
-                    "interrupt_time": event.timestamp.to_rfc3339(),
-                    "run_id": event.run_id,
-                },
-            }),
-        );
-        async {}
     }
 
     fn on_resume(&self, event: &ResumeTrace) -> impl Future<Output = ()> {
-        if self.should_skip_root_run(&event.span) {
-            return async {};
+        async move {
+            if self.should_skip_root_run(&event.span) {
+                return;
+            }
+            self.patch(
+                event.span.span_id.0.clone(),
+                serde_json::json!({
+                    "extra": {
+                        "resume_time": event.timestamp.to_rfc3339(),
+                        "resume_payloads_count": event.payloads_count,
+                        "resume_outcomes": event.outcomes,
+                        "run_id": event.run_id,
+                    },
+                    "end_time": serde_json::Value::Null,
+                    "status": serde_json::Value::Null,
+                }),
+            );
         }
-        self.patch(
-            event.span.span_id.0.clone(),
-            serde_json::json!({
-                "extra": {
-                    "resume_time": event.timestamp.to_rfc3339(),
-                    "resume_payloads_count": event.payloads_count,
-                    "resume_outcomes": event.outcomes,
-                    "run_id": event.run_id,
-                },
-                "end_time": serde_json::Value::Null,
-                "status": serde_json::Value::Null,
-            }),
-        );
-        async {}
     }
 
     fn on_turn_start(&self, _event: &TurnStartTrace) -> impl Future<Output = ()> {

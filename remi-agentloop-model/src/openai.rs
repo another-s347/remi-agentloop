@@ -2,6 +2,7 @@ use async_stream::stream;
 use futures::{Stream, StreamExt};
 use futures_timer::Delay;
 use serde::Deserialize;
+use serde_json::{Map as JsonMap, Value as JsonValue, json};
 use std::future::Future;
 use std::time::{Duration, Instant};
 
@@ -10,7 +11,7 @@ use remi_core::agent::Agent;
 use remi_core::config::AgentConfig;
 pub use remi_core::config::RateLimitRetryPolicy;
 use remi_core::error::AgentError;
-use remi_core::types::{ChatCtx, ChatResponseChunk, ModelRequest, Role};
+use remi_core::types::{ChatCtx, ChatResponseChunk, Content, ContentPart, Message, ModelRequest, Role};
 use remi_transport::HttpTransport;
 
 // ── OpenAI wire types (SSE payload parsing) ──────────────────────────────────
@@ -223,6 +224,184 @@ fn chunk_has_ttft_signal(chunk: &OAIChatCompletionChunk) -> bool {
     })
 }
 
+fn content_to_openai_json(content: &Content) -> JsonValue {
+    match content {
+        Content::Text(text) => JsonValue::String(text.clone()),
+        Content::Parts(parts) => JsonValue::Array(
+            parts
+                .iter()
+                .map(content_part_to_openai_json)
+                .collect::<Vec<_>>(),
+        ),
+    }
+}
+
+fn content_part_to_openai_json(part: &ContentPart) -> JsonValue {
+    match part {
+        ContentPart::Text { text } => json!({
+            "type": "text",
+            "text": text,
+        }),
+        ContentPart::ImageUrl { image_url } => {
+            let mut value = json!({
+                "type": "image_url",
+                "image_url": {
+                    "url": image_url.url,
+                },
+            });
+            if let Some(detail) = &image_url.detail {
+                value["image_url"]["detail"] = JsonValue::String(detail.clone());
+            }
+            value
+        }
+        ContentPart::ImageBase64 { media_type, data } => json!({
+            "type": "image_url",
+            "image_url": {
+                "url": format!("data:{};base64,{}", media_type, data),
+            },
+        }),
+        ContentPart::Audio { input_audio } => json!({
+            "type": "input_audio",
+            "input_audio": {
+                "data": input_audio.data,
+                "format": input_audio.format,
+            },
+        }),
+        ContentPart::File {
+            file_id,
+            filename,
+            media_type,
+            data,
+        } => {
+            let mut file = JsonMap::new();
+            if let Some(file_id) = file_id {
+                file.insert("file_id".to_string(), JsonValue::String(file_id.clone()));
+            }
+            if let Some(filename) = filename {
+                file.insert("filename".to_string(), JsonValue::String(filename.clone()));
+            }
+            if let Some(media_type) = media_type {
+                file.insert("media_type".to_string(), JsonValue::String(media_type.clone()));
+            }
+            if let Some(data) = data {
+                file.insert("data".to_string(), JsonValue::String(data.clone()));
+            }
+
+            let mut value = JsonMap::new();
+            value.insert("type".to_string(), JsonValue::String("file".to_string()));
+            value.insert("file".to_string(), JsonValue::Object(file));
+            JsonValue::Object(value)
+        }
+    }
+}
+
+fn message_to_openai_json(message: &Message) -> JsonValue {
+    let mut out = JsonMap::new();
+    let role = match message.role {
+        Role::System => "system",
+        Role::User => "user",
+        Role::Assistant => "assistant",
+        Role::Tool => "tool",
+    };
+    out.insert("role".to_string(), JsonValue::String(role.to_string()));
+
+    let content = match message.role {
+        Role::Assistant if message.tool_calls.as_ref().is_some_and(|calls| !calls.is_empty()) => {
+            match &message.content {
+                Content::Text(text) if text.is_empty() => JsonValue::Null,
+                _ => content_to_openai_json(&message.content),
+            }
+        }
+        _ => content_to_openai_json(&message.content),
+    };
+    out.insert("content".to_string(), content);
+
+    if let Some(tool_calls) = &message.tool_calls {
+        out.insert(
+            "tool_calls".to_string(),
+            JsonValue::Array(
+                tool_calls
+                    .iter()
+                    .map(|tool_call| {
+                        json!({
+                            "id": tool_call.id,
+                            "type": tool_call.call_type,
+                            "function": {
+                                "name": tool_call.function.name,
+                                "arguments": tool_call.function.arguments,
+                            },
+                        })
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+        );
+    }
+
+    if let Some(tool_call_id) = &message.tool_call_id {
+        out.insert(
+            "tool_call_id".to_string(),
+            JsonValue::String(tool_call_id.clone()),
+        );
+    }
+    if let Some(name) = &message.name {
+        out.insert("name".to_string(), JsonValue::String(name.clone()));
+    }
+    if let Some(reasoning_content) = &message.reasoning_content {
+        out.insert(
+            "reasoning_content".to_string(),
+            JsonValue::String(reasoning_content.clone()),
+        );
+    }
+
+    JsonValue::Object(out)
+}
+
+fn model_request_body(req: &ModelRequest) -> Result<Vec<u8>, AgentError> {
+    let mut body = JsonMap::new();
+    body.insert("model".to_string(), JsonValue::String(req.model.clone()));
+    body.insert(
+        "messages".to_string(),
+        JsonValue::Array(
+            req.messages
+                .iter()
+                .map(message_to_openai_json)
+                .collect::<Vec<_>>(),
+        ),
+    );
+
+    if let Some(tools) = &req.tools {
+        body.insert(
+            "tools".to_string(),
+            serde_json::to_value(tools).map_err(|e| {
+                AgentError::model(format!("failed to serialize tool definitions: {e}"))
+            })?,
+        );
+    }
+    if let Some(temperature) = req.temperature {
+        body.insert("temperature".to_string(), json!(temperature));
+    }
+    if let Some(max_tokens) = req.max_tokens {
+        body.insert("max_tokens".to_string(), json!(max_tokens));
+    }
+    body.insert("stream".to_string(), JsonValue::Bool(req.stream));
+    if let Some(stream_options) = &req.stream_options {
+        body.insert(
+            "stream_options".to_string(),
+            serde_json::to_value(stream_options).map_err(|e| {
+                AgentError::model(format!("failed to serialize stream options: {e}"))
+            })?,
+        );
+    }
+    if let Some(metadata) = &req.metadata {
+        body.insert("metadata".to_string(), metadata.clone());
+    }
+    body.extend(req.extra_body.clone());
+
+    serde_json::to_vec(&JsonValue::Object(body)).map_err(|e| {
+        AgentError::model(format!("failed to serialize chat request body: {e}"))
+    })
+}
+
 impl<T: HttpTransport> Agent for OpenAIClient<T> {
     type Request = ModelRequest;
     type Response = ChatResponseChunk;
@@ -253,7 +432,7 @@ impl<T: HttpTransport> Agent for OpenAIClient<T> {
             let request_model = req.model.clone();
             let request_base_url = self.base_url.clone();
 
-            let body = serde_json::to_vec(&req).map_err(|e| {
+            let body = model_request_body(&req).map_err(|e| {
                 AgentError::model(format!(
                     "failed to serialize chat request model={} base_url={} error={} debug={:?}",
                     request_model,
@@ -485,6 +664,51 @@ mod tests {
 
     fn sse_ok_body() -> String {
         "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"hi\"},\"finish_reason\":null}]}\n\ndata: [DONE]\n".to_string()
+    }
+
+    #[test]
+    fn model_request_body_uses_openai_message_shapes_for_tool_history() {
+        let request = ModelRequest {
+            model: "kimi-k2.6-base".to_string(),
+            messages: vec![
+                Message::user("read the target agent"),
+                Message::assistant_with_tool_calls(
+                    "",
+                    vec![remi_core::types::ToolCallMessage {
+                        id: "call_1".to_string(),
+                        call_type: "function".to_string(),
+                        function: remi_core::types::FunctionCall {
+                            name: "agent_doc_read".to_string(),
+                            arguments: "{\"agent_id\":\"manager\"}".to_string(),
+                        },
+                    }],
+                    None,
+                ),
+                Message::tool_result("call_1", "# manager\n..."),
+            ],
+            tools: None,
+            temperature: None,
+            max_tokens: None,
+            stream: true,
+            stream_options: None,
+            metadata: None,
+            rate_limit_retry: None,
+            extra_body: serde_json::Map::new(),
+        };
+
+        let body = serde_json::from_slice::<JsonValue>(&model_request_body(&request).expect("serialize request"))
+            .expect("parse request body json");
+        let messages = body["messages"].as_array().expect("messages array");
+
+        assert_eq!(messages[0]["role"], JsonValue::String("user".to_string()));
+        assert_eq!(messages[0]["content"], JsonValue::String("read the target agent".to_string()));
+        assert_eq!(messages[1]["role"], JsonValue::String("assistant".to_string()));
+        assert!(messages[1]["content"].is_null());
+        assert_eq!(messages[1]["tool_calls"][0]["id"], JsonValue::String("call_1".to_string()));
+        assert_eq!(messages[1]["tool_calls"][0]["function"]["name"], JsonValue::String("agent_doc_read".to_string()));
+        assert_eq!(messages[2]["role"], JsonValue::String("tool".to_string()));
+        assert_eq!(messages[2]["tool_call_id"], JsonValue::String("call_1".to_string()));
+        assert_eq!(messages[2]["content"], JsonValue::String("# manager\n...".to_string()));
     }
 
     #[test]

@@ -1,3 +1,4 @@
+use async_trait::async_trait;
 use futures::StreamExt;
 use remi_core::agent::Agent;
 use remi_core::error::AgentError;
@@ -6,10 +7,49 @@ use remi_core::types::{AgentEvent, ChatCtx, LoopInput, Message, Role};
 use crate::capture::SessionCapture;
 use crate::error::EvalError;
 use crate::report::{
-    EvaluationReport, EvaluationRunResult, ScoredEvaluationReport, ScoredRunResult,
-    ToolResultRecord, UsageTotals,
+    EvaluationReport, EvaluationRunResult, ReplayEvent, ScoredEvaluationReport,
+    ScoredRunResult, ToolResultRecord, UsageTotals,
 };
 use crate::variant::{ExperimentVariant, ToolOverrideMode};
+
+#[async_trait(?Send)]
+pub trait ExperimentExecutor: Send + Sync {
+    async fn execute_replay(
+        &self,
+        capture: &SessionCapture,
+        variant: &ExperimentVariant,
+    ) -> Result<Vec<ReplayEvent>, EvalError>;
+}
+
+pub struct LocalAgentExecutor<A> {
+    agent: A,
+}
+
+impl<A> LocalAgentExecutor<A> {
+    pub fn new(agent: A) -> Self {
+        Self { agent }
+    }
+}
+
+#[async_trait(?Send)]
+impl<A> ExperimentExecutor for LocalAgentExecutor<A>
+where
+    A: Agent<Request = LoopInput, Response = AgentEvent, Error = AgentError> + Send + Sync,
+{
+    async fn execute_replay(
+        &self,
+        capture: &SessionCapture,
+        variant: &ExperimentVariant,
+    ) -> Result<Vec<ReplayEvent>, EvalError> {
+        let input = build_replay_input(capture, variant);
+        let mut stream = std::pin::pin!(self.agent.chat(ChatCtx::default(), input).await?);
+        let mut events = Vec::new();
+        while let Some(event) = stream.next().await {
+            events.push(map_agent_event(event));
+        }
+        Ok(events)
+    }
+}
 
 pub trait Scorer {
     fn score(
@@ -66,49 +106,48 @@ fn apply_system_prompt(history: &[Message], system_prompt: Option<&str>) -> Vec<
 }
 
 pub struct ExperimentRunner<A> {
-    agent: A,
+    executor: A,
 }
 
 impl<A> ExperimentRunner<A> {
-    pub fn new(agent: A) -> Self {
-        Self { agent }
+    pub fn new(executor: A) -> Self {
+        Self { executor }
     }
 }
 
 impl<A> ExperimentRunner<A>
 where
-    A: Agent<Request = LoopInput, Response = AgentEvent, Error = AgentError>,
+    A: ExperimentExecutor,
 {
     pub async fn run_variant(
         &self,
         capture: &SessionCapture,
         variant: &ExperimentVariant,
     ) -> Result<EvaluationRunResult, EvalError> {
-        let input = build_replay_input(capture, variant);
-        let mut stream = std::pin::pin!(self.agent.chat(ChatCtx::default(), input).await?);
+        let replay_events = self.executor.execute_replay(capture, variant).await?;
 
         let mut final_text = String::new();
         let mut reasoning = None;
         let mut usage = UsageTotals::default();
         let mut tool_results = Vec::new();
-        let mut events = Vec::new();
         let mut done = false;
         let mut cancelled = false;
         let mut interrupted = false;
         let mut error = None;
 
-        while let Some(event) = stream.next().await {
+        let mut events = Vec::with_capacity(replay_events.len());
+        for event in replay_events {
             match &event {
-                AgentEvent::TextDelta(delta) => final_text.push_str(delta),
-                AgentEvent::ThinkingEnd { content } => reasoning = Some(content.clone()),
-                AgentEvent::ToolResult { id, name, result } => {
+                ReplayEvent::TextDelta { delta } => final_text.push_str(delta),
+                ReplayEvent::ThinkingEnd { content } => reasoning = Some(content.clone()),
+                ReplayEvent::ToolResult { id, name, result } => {
                     tool_results.push(ToolResultRecord {
                         id: id.clone(),
                         name: name.clone(),
                         result: result.clone(),
                     });
                 }
-                AgentEvent::Usage {
+                ReplayEvent::Usage {
                     prompt_tokens,
                     completion_tokens,
                 } => {
@@ -117,10 +156,10 @@ where
                         .completion_tokens
                         .saturating_add(*completion_tokens);
                 }
-                AgentEvent::Interrupt { .. } => interrupted = true,
-                AgentEvent::Done => done = true,
-                AgentEvent::Cancelled => cancelled = true,
-                AgentEvent::Error(agent_error) => error = Some(agent_error.to_string()),
+                    ReplayEvent::Interrupt | ReplayEvent::NeedToolExecution => interrupted = true,
+                    ReplayEvent::Done => done = true,
+                    ReplayEvent::Cancelled => cancelled = true,
+                    ReplayEvent::Error { message } => error = Some(message.clone()),
                 _ => {}
             }
             events.push(event);
@@ -267,5 +306,38 @@ mod tests {
         assert_eq!(extra_tools.len(), 2);
         assert_eq!(extra_tools[0].function.name, "base");
         assert_eq!(extra_tools[1].function.name, "test");
+    }
+}
+
+fn map_agent_event(event: AgentEvent) -> ReplayEvent {
+    match event {
+        AgentEvent::RunStart { .. } => ReplayEvent::RunStart,
+        AgentEvent::TextDelta(delta) => ReplayEvent::TextDelta { delta },
+        AgentEvent::ThinkingStart => ReplayEvent::ThinkingStart,
+        AgentEvent::ThinkingEnd { content } => ReplayEvent::ThinkingEnd { content },
+        AgentEvent::ToolCallStart { id, name } => ReplayEvent::ToolCallStart { id, name },
+        AgentEvent::ToolCallArgumentsDelta { id, delta } => {
+            ReplayEvent::ToolCallArgumentsDelta { id, delta }
+        }
+        AgentEvent::ToolDelta { id, name, delta } => ReplayEvent::ToolDelta { id, name, delta },
+        AgentEvent::ToolResult { id, name, result } => ReplayEvent::ToolResult { id, name, result },
+        AgentEvent::SubSession { .. } => ReplayEvent::SubSession,
+        AgentEvent::Usage {
+            prompt_tokens,
+            completion_tokens,
+        } => ReplayEvent::Usage {
+            prompt_tokens,
+            completion_tokens,
+        },
+        AgentEvent::Checkpoint(_) => ReplayEvent::Checkpoint,
+        AgentEvent::Interrupt { .. } => ReplayEvent::Interrupt,
+        AgentEvent::NeedToolExecution { .. } => ReplayEvent::NeedToolExecution,
+        AgentEvent::TurnStart { .. } => ReplayEvent::TurnStart,
+        AgentEvent::Done => ReplayEvent::Done,
+        AgentEvent::Cancelled => ReplayEvent::Cancelled,
+        AgentEvent::Error(error) => ReplayEvent::Error {
+            message: error.to_string(),
+        },
+        AgentEvent::Custom { .. } => ReplayEvent::Custom,
     }
 }

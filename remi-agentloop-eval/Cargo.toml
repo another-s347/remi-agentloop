@@ -8,6 +8,7 @@ description = "Replay, experiment, and evaluation helpers for remi-agentloop"
 [dependencies]
 remi-core = { path = "../remi-agentloop-core", package = "remi-agentloop-core", default-features = false }
 
+async-trait = "0.1"
 futures = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

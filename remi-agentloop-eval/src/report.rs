@@ -1,5 +1,50 @@
-use remi_core::types::AgentEvent;
 use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ReplayEvent {
+    RunStart,
+    TextDelta {
+        delta: String,
+    },
+    ThinkingStart,
+    ThinkingEnd {
+        content: String,
+    },
+    ToolCallStart {
+        id: String,
+        name: String,
+    },
+    ToolCallArgumentsDelta {
+        id: String,
+        delta: String,
+    },
+    ToolDelta {
+        id: String,
+        name: String,
+        delta: String,
+    },
+    ToolResult {
+        id: String,
+        name: String,
+        result: String,
+    },
+    Usage {
+        prompt_tokens: u32,
+        completion_tokens: u32,
+    },
+    Checkpoint,
+    Interrupt,
+    NeedToolExecution,
+    TurnStart,
+    Done,
+    Cancelled,
+    Error {
+        message: String,
+    },
+    Custom,
+    SubSession,
+}
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct UsageTotals {
@@ -24,8 +69,8 @@ pub struct EvaluationRunResult {
     pub usage: UsageTotals,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tool_results: Vec<ToolResultRecord>,
-    #[serde(skip)]
-    pub events: Vec<AgentEvent>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub events: Vec<ReplayEvent>,
     pub done: bool,
     pub cancelled: bool,
     pub interrupted: bool,
