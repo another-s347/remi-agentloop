@@ -1,8 +1,8 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 use std::fmt;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex, RwLock, Weak};
+use std::sync::{Arc, RwLock};
+use tokio_util::sync::CancellationToken as TokioCancellationToken;
 use uuid::Uuid;
 
 fn uuid_v4() -> String {
@@ -311,25 +311,10 @@ struct ChatCtxOverlay {
     span: Option<SpanNode>,
 }
 
-#[derive(Debug)]
-struct CancellationInner {
-    cancelled: AtomicBool,
-    children: Mutex<Vec<Weak<CancellationInner>>>,
-}
-
-impl CancellationInner {
-    fn new() -> Self {
-        Self {
-            cancelled: AtomicBool::new(false),
-            children: Mutex::new(Vec::new()),
-        }
-    }
-}
-
 /// Runtime-only cancellation token with parent-child propagation.
 #[derive(Debug, Clone)]
 pub struct CancellationToken {
-    inner: Arc<CancellationInner>,
+    inner: TokioCancellationToken,
 }
 
 impl Default for CancellationToken {
@@ -341,40 +326,26 @@ impl Default for CancellationToken {
 impl CancellationToken {
     pub fn new() -> Self {
         Self {
-            inner: Arc::new(CancellationInner::new()),
+            inner: TokioCancellationToken::new(),
         }
     }
 
     pub fn child_token(&self) -> Self {
-        let child = Self::new();
-        if self.is_cancelled() {
-            child.cancel();
-            return child;
+        Self {
+            inner: self.inner.child_token(),
         }
-
-        self.inner
-            .children
-            .lock()
-            .unwrap()
-            .push(Arc::downgrade(&child.inner));
-        child
     }
 
     pub fn cancel(&self) {
-        if self.inner.cancelled.swap(true, Ordering::SeqCst) {
-            return;
-        }
-
-        let children = self.inner.children.lock().unwrap().clone();
-        for child in children {
-            if let Some(child) = child.upgrade() {
-                CancellationToken { inner: child }.cancel();
-            }
-        }
+        self.inner.cancel();
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.inner.cancelled.load(Ordering::SeqCst)
+        self.inner.is_cancelled()
+    }
+
+    pub async fn cancelled(&self) {
+        self.inner.cancelled().await;
     }
 }
 
@@ -1687,6 +1658,20 @@ mod tests {
 
         assert!(parent.is_cancelled());
         assert!(child.is_cancelled());
+    }
+
+    #[tokio::test]
+    async fn cancellation_token_cancelled_future_resolves() {
+        let token = CancellationToken::new();
+        let waiter = token.clone();
+
+        let task = tokio::spawn(async move {
+            waiter.cancelled().await;
+        });
+        tokio::task::yield_now().await;
+        token.cancel();
+
+        task.await.unwrap();
     }
 
     #[test]
