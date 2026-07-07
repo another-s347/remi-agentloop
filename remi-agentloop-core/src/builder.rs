@@ -821,6 +821,7 @@ impl<M: ChatModel, S: ContextStore, C: CheckpointStore> BuiltAgent<M, S, C> {
                             temperature: None,
                             max_tokens: None,
                             metadata: None,
+                            user_state: None,
                         },
                     )
                     .await?;

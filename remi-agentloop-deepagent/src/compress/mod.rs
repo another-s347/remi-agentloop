@@ -180,6 +180,7 @@ where
                 temperature,
                 max_tokens,
                 metadata,
+                user_state,
             } => {
                 let history = self.maybe_compress(history).await?;
                 LoopInput::Start {
@@ -190,6 +191,7 @@ where
                     temperature,
                     max_tokens,
                     metadata,
+                    user_state,
                 }
             }
             other => other,

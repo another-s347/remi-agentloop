@@ -1191,7 +1191,11 @@ impl<M: ChatModel> crate::agent::Agent for AgentLoop<M> {
                     temperature,
                     max_tokens,
                     metadata,
+                    user_state,
                 } => {
+                    if let Some(user_state) = user_state {
+                        ctx.set_user_state(user_state);
+                    }
                     let mut state = self.build_state(history);
                     self.apply_ctx_to_state(&mut state, &ctx);
 

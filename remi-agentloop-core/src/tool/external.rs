@@ -301,6 +301,7 @@ where
                 temperature,
                 max_tokens,
                 metadata,
+                user_state,
             } => {
                 extra_tools.extend(self.tool_definitions(metadata.clone()));
                 LoopInput::Start {
@@ -311,6 +312,7 @@ where
                     temperature,
                     max_tokens,
                     metadata,
+                    user_state,
                 }
             }
             other => other,

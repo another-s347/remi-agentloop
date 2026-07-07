@@ -45,6 +45,7 @@ impl SessionCapture {
                 temperature,
                 max_tokens,
                 metadata,
+                ..
             } => {
                 if !matches!(message.role, remi_core::types::Role::User) {
                     return Err(EvalError::InvalidStartMessage);

@@ -1391,6 +1391,10 @@ pub enum LoopInput {
         /// Request metadata
         #[serde(skip_serializing_if = "Option::is_none")]
         metadata: Option<serde_json::Value>,
+        /// Initial user-managed tool state for compatibility with callers that
+        /// still carry state on the request surface.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        user_state: Option<serde_json::Value>,
     },
     /// Resume from a `NeedToolExecution` with completed tool results.
     ///
@@ -1417,6 +1421,7 @@ impl LoopInput {
             temperature: None,
             max_tokens: None,
             metadata: None,
+            user_state: None,
         }
     }
 
@@ -1430,6 +1435,7 @@ impl LoopInput {
             temperature: None,
             max_tokens: None,
             metadata: None,
+            user_state: None,
         }
     }
 
@@ -1442,6 +1448,7 @@ impl LoopInput {
             temperature: None,
             max_tokens: None,
             metadata: None,
+            user_state: None,
         }
     }
 
@@ -1502,6 +1509,14 @@ impl LoopInput {
     pub fn metadata(mut self, v: serde_json::Value) -> Self {
         if let Self::Start { metadata, .. } = &mut self {
             *metadata = Some(v);
+        }
+        self
+    }
+
+    /// Builder: set initial user-managed tool state (only applies to `Start`).
+    pub fn user_state(mut self, v: serde_json::Value) -> Self {
+        if let Self::Start { user_state, .. } = &mut self {
+            *user_state = Some(v);
         }
         self
     }

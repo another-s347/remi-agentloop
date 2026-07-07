@@ -314,6 +314,7 @@ fn rust_loop_input_to_wit(input: LoopInput) -> wit::LoopInput {
             temperature,
             max_tokens,
             metadata,
+            user_state: _,
         } => wit::LoopInput::Start(wit::LoopInputStart {
             message: rust_msg_to_wit(message),
             history: history.into_iter().map(rust_msg_to_wit).collect(),
