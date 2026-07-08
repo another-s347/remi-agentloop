@@ -62,7 +62,7 @@ pub enum ProtocolEvent {
         title: Option<String>,
         #[serde(default, skip_serializing_if = "crate::types::is_zero_u32")]
         depth: u32,
-        event: SubSessionEventPayload,
+        event: Box<ProtocolEvent>,
     },
 
     #[serde(rename = "interrupt")]
@@ -234,7 +234,7 @@ impl From<AgentEvent> for ProtocolEvent {
                 agent_name: event.agent_name,
                 title: event.title,
                 depth: event.depth,
-                event: event.payload,
+                event: event.event,
             },
             AgentEvent::Interrupt { interrupts } => ProtocolEvent::Interrupt { interrupts },
             AgentEvent::TurnStart { turn } => ProtocolEvent::TurnStart { turn },

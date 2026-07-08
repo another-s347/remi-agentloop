@@ -7,9 +7,7 @@ use remi_agentloop_core::builder::AgentBuilder;
 use remi_agentloop_core::checkpoint::InMemoryCheckpointStore;
 use remi_agentloop_core::context::{ContextStore, ContextStoreExt, InMemoryStore};
 use remi_agentloop_core::error::AgentError;
-use remi_agentloop_core::types::{
-    AgentEvent, ChatRequest, ChatResponseChunk, Message, Role,
-};
+use remi_agentloop_core::types::{AgentEvent, ChatRequest, ChatResponseChunk, Message, Role};
 use serde_json::json;
 
 #[derive(Clone)]
@@ -68,7 +66,10 @@ async fn fork_thread_at_index_copies_history_up_to_selected_message() {
         Message::user("hello"),
         Message::assistant("world"),
     ];
-    store.append_messages(&source, messages.clone()).await.unwrap();
+    store
+        .append_messages(&source, messages.clone())
+        .await
+        .unwrap();
 
     let forked = store.fork_thread_at_index(&source, 1).await.unwrap();
     let forked_messages = store.get_messages(&forked).await.unwrap();
@@ -102,12 +103,22 @@ async fn export_thread_bundle_includes_latest_state_and_checkpoints() {
     let mut stream = agent.chat_in_thread(&thread_id, "Hello").await.unwrap();
     let _ = collect_events(&mut stream).await;
 
-    let bundle = agent.export_thread_bundle(&thread_id).await.unwrap().unwrap();
+    let bundle = agent
+        .export_thread_bundle(&thread_id)
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(bundle.version, 1);
     assert_eq!(bundle.thread_id, thread_id);
     assert!(!bundle.checkpoints.is_empty());
-    assert_eq!(bundle.state.messages.last().unwrap().content.text_content(), "Hi there");
-    assert_eq!(bundle.replay.start_message_index, bundle.state.messages.len() - 1);
+    assert_eq!(
+        bundle.state.messages.last().unwrap().content.text_content(),
+        "Hi there"
+    );
+    assert_eq!(
+        bundle.replay.start_message_index,
+        bundle.state.messages.len() - 1
+    );
 }
 
 #[tokio::test]
@@ -151,7 +162,9 @@ async fn replay_from_message_index_creates_forked_thread_and_marks_user_state() 
     let replay_events = collect_events(&mut replay_stream).await;
 
     assert_ne!(replay_thread_id, thread_id);
-    assert!(replay_events.iter().any(|event| matches!(event, AgentEvent::Done)));
+    assert!(replay_events
+        .iter()
+        .any(|event| matches!(event, AgentEvent::Done)));
 
     let replay_bundle = agent
         .export_thread_bundle(&replay_thread_id)
@@ -165,10 +178,22 @@ async fn replay_from_message_index_creates_forked_thread_and_marks_user_state() 
         .cloned()
         .unwrap_or_else(|| json!(null));
 
-    assert_eq!(replay_meta.get("source_thread_id").and_then(|value| value.as_str()), Some(thread_id.0.as_str()));
-    assert_eq!(replay_meta.get("start_message_index").and_then(|value| value.as_u64()), Some(0));
+    assert_eq!(
+        replay_meta
+            .get("source_thread_id")
+            .and_then(|value| value.as_str()),
+        Some(thread_id.0.as_str())
+    );
+    assert_eq!(
+        replay_meta
+            .get("start_message_index")
+            .and_then(|value| value.as_u64()),
+        Some(0)
+    );
 
     let replay_messages = store.get_messages(&replay_thread_id).await.unwrap();
-    assert!(replay_messages.iter().any(|message| message.content.text_content() == "Replay reply"));
+    assert!(replay_messages
+        .iter()
+        .any(|message| message.content.text_content() == "Replay reply"));
     assert_eq!(model.requests().len(), 2);
 }

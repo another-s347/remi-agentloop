@@ -230,7 +230,7 @@ fn rust_msg_to_wit(m: remi_agentloop::types::Message) -> wit::Message {
                 .collect()
         }),
         tool_call_id: m.tool_call_id,
-            name: m.name,
+        name: m.name,
         reasoning_content: m.reasoning_content,
         metadata_json: m
             .metadata

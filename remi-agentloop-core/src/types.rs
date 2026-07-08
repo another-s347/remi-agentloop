@@ -1122,8 +1122,7 @@ pub struct SubSessionEvent {
     pub title: Option<String>,
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub depth: u32,
-    #[serde(flatten)]
-    pub payload: SubSessionEventPayload,
+    pub event: Box<crate::protocol::ProtocolEvent>,
 }
 
 impl SubSessionEvent {
@@ -1134,7 +1133,7 @@ impl SubSessionEvent {
         agent_name: impl Into<String>,
         title: Option<String>,
         depth: u32,
-        payload: SubSessionEventPayload,
+        event: crate::protocol::ProtocolEvent,
     ) -> Self {
         Self {
             parent_tool_call_id: parent_tool_call_id.into(),
@@ -1143,50 +1142,9 @@ impl SubSessionEvent {
             agent_name: agent_name.into(),
             title,
             depth,
-            payload,
+            event: Box::new(event),
         }
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "sub_type", rename_all = "snake_case")]
-pub enum SubSessionEventPayload {
-    Start,
-    Delta {
-        content: String,
-    },
-    ThinkingStart,
-    ThinkingEnd {
-        content: String,
-    },
-    ToolCallStart {
-        id: String,
-        name: String,
-    },
-    ToolCallArgumentsDelta {
-        id: String,
-        delta: String,
-    },
-    ToolDelta {
-        id: String,
-        name: String,
-        delta: String,
-    },
-    ToolResult {
-        id: String,
-        name: String,
-        result: String,
-    },
-    TurnStart {
-        turn: usize,
-    },
-    Done {
-        #[serde(skip_serializing_if = "Option::is_none")]
-        final_output: Option<String>,
-    },
-    Error {
-        message: String,
-    },
 }
 
 /// Details of a single tool interrupt — part of [`AgentEvent::Interrupt`].
@@ -1275,7 +1233,10 @@ pub struct ChatReplayCursor {
 impl ChatReplayCursor {
     pub fn from_state(state: &crate::state::AgentState) -> Self {
         let start_message_index = state.messages.len().saturating_sub(1);
-        let start_message_id = state.messages.get(start_message_index).map(|msg| msg.id.clone());
+        let start_message_id = state
+            .messages
+            .get(start_message_index)
+            .map(|msg| msg.id.clone());
         Self {
             start_message_index,
             start_message_id,
@@ -1538,7 +1499,6 @@ impl LoopInput {
         }
         self
     }
-
 }
 
 impl From<String> for LoopInput {

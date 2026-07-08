@@ -6,11 +6,10 @@ use remi_agentloop_core::agent::{Agent, AgentExt};
 use remi_agentloop_core::error::AgentError;
 use remi_agentloop_core::state::{AgentState, StepConfig};
 use remi_agentloop_core::tool::{
-    registry::{DefaultToolRegistry, ToolRegistry}, Tool, ToolOutput, ToolResult,
+    registry::{DefaultToolRegistry, ToolRegistry},
+    Tool, ToolOutput, ToolResult,
 };
-use remi_agentloop_core::types::{
-    AgentEvent, ChatCtx, LoopInput, ParsedToolCall, ToolCallOutcome,
-};
+use remi_agentloop_core::types::{AgentEvent, ChatCtx, LoopInput, ParsedToolCall, ToolCallOutcome};
 use serde_json::json;
 
 #[derive(Clone, Default)]
@@ -115,7 +114,7 @@ async fn external_tool_layer_injects_executes_and_resumes() {
 
     let starts = inner.starts();
     assert_eq!(starts.len(), 2);
-        
+
     match &starts[0] {
         LoopInput::Start { extra_tools, .. } => {
             assert_eq!(extra_tools.len(), 1);

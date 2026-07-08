@@ -350,7 +350,10 @@ pub trait ContextStoreExt: ContextStore {
 
         let forked: Vec<Message> = messages[..=up_to_index]
             .iter()
-            .map(|m| Message { id: MessageId::new(), ..m.clone() })
+            .map(|m| Message {
+                id: MessageId::new(),
+                ..m.clone()
+            })
             .collect();
         let new_thread = self.create_thread().await?;
         self.append_messages(&new_thread, forked).await?;

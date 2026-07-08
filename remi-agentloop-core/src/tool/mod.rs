@@ -432,5 +432,5 @@ pub(crate) fn tool_to_definition(
     }
 }
 
-pub mod registry;
 pub mod external;
+pub mod registry;

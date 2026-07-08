@@ -12,9 +12,7 @@ use crate::tracing::{
     ExternalToolResultTrace, ModelEndTrace, ResumeTrace, RunEndTrace, RunStartTrace, RunStatus,
     ToolCallTrace, ToolExecutionHandoffTrace, ToolOutcomeTrace, TurnStartTrace,
 };
-use crate::types::{
-    AgentEvent, ChatCtx, LoopInput, SpanKind, SpanNode, ToolCallOutcome,
-};
+use crate::types::{AgentEvent, ChatCtx, LoopInput, SpanKind, SpanNode, ToolCallOutcome};
 
 // ── TracingLayer ──────────────────────────────────────────────────────────────
 

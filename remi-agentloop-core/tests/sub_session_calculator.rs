@@ -6,16 +6,17 @@ use futures::{Stream, StreamExt};
 use remi_agentloop_core::agent::Agent;
 use remi_agentloop_core::builder::AgentBuilder;
 use remi_agentloop_core::error::AgentError;
-use remi_agentloop_core::tool::{Tool, ToolContext, ToolOutput, ToolResult};
+use remi_agentloop_core::protocol::ProtocolEvent;
+use remi_agentloop_core::tool::{Tool, ToolOutput, ToolResult};
 use remi_agentloop_core::types::{
-    AgentEvent, ChatRequest, ChatResponseChunk, LoopInput, ResumePayload, Role, SubSessionEvent,
-    SubSessionEventPayload,
+    AgentEvent, ChatCtx, ChatResponseChunk, LoopInput, ModelRequest, ResumePayload, Role,
+    SubSessionEvent,
 };
 use serde_json::json;
 
 #[derive(Clone)]
 struct RecordingModel {
-    requests: Arc<Mutex<Vec<ChatRequest>>>,
+    requests: Arc<Mutex<Vec<ModelRequest>>>,
     responses: Arc<Mutex<VecDeque<Vec<ChatResponseChunk>>>>,
 }
 
@@ -27,18 +28,19 @@ impl RecordingModel {
         }
     }
 
-    fn requests(&self) -> Vec<ChatRequest> {
+    fn requests(&self) -> Vec<ModelRequest> {
         self.requests.lock().unwrap().clone()
     }
 }
 
 impl Agent for RecordingModel {
-    type Request = ChatRequest;
+    type Request = ModelRequest;
     type Response = ChatResponseChunk;
     type Error = AgentError;
 
     async fn chat(
         &self,
+        _ctx: ChatCtx,
         req: Self::Request,
     ) -> Result<impl Stream<Item = Self::Response>, Self::Error> {
         self.requests.lock().unwrap().push(req);
@@ -55,9 +57,13 @@ impl Agent for RecordingModel {
 struct AddTool;
 
 impl Tool for AddTool {
-    fn name(&self) -> &str { "add" }
+    fn name(&self) -> &str {
+        "add"
+    }
 
-    fn description(&self) -> &str { "Add two numbers." }
+    fn description(&self) -> &str {
+        "Add two numbers."
+    }
 
     fn parameters_schema(&self) -> serde_json::Value {
         json!({
@@ -74,20 +80,32 @@ impl Tool for AddTool {
         &self,
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
-        _ctx: &ToolContext,
+        _ctx: ChatCtx,
     ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
-        let a = arguments.get("a").and_then(|value| value.as_f64()).unwrap_or_default();
-        let b = arguments.get("b").and_then(|value| value.as_f64()).unwrap_or_default();
-        Ok(ToolResult::Output(futures::stream::iter(vec![ToolOutput::text((a + b).to_string())])))
+        let a = arguments
+            .get("a")
+            .and_then(|value| value.as_f64())
+            .unwrap_or_default();
+        let b = arguments
+            .get("b")
+            .and_then(|value| value.as_f64())
+            .unwrap_or_default();
+        Ok(ToolResult::Output(futures::stream::iter(vec![
+            ToolOutput::text((a + b).to_string()),
+        ])))
     }
 }
 
 struct MultiplyTool;
 
 impl Tool for MultiplyTool {
-    fn name(&self) -> &str { "multiply" }
+    fn name(&self) -> &str {
+        "multiply"
+    }
 
-    fn description(&self) -> &str { "Multiply two numbers." }
+    fn description(&self) -> &str {
+        "Multiply two numbers."
+    }
 
     fn parameters_schema(&self) -> serde_json::Value {
         json!({
@@ -104,11 +122,19 @@ impl Tool for MultiplyTool {
         &self,
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
-        _ctx: &ToolContext,
+        _ctx: ChatCtx,
     ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
-        let a = arguments.get("a").and_then(|value| value.as_f64()).unwrap_or_default();
-        let b = arguments.get("b").and_then(|value| value.as_f64()).unwrap_or_default();
-        Ok(ToolResult::Output(futures::stream::iter(vec![ToolOutput::text((a * b).to_string())])))
+        let a = arguments
+            .get("a")
+            .and_then(|value| value.as_f64())
+            .unwrap_or_default();
+        let b = arguments
+            .get("b")
+            .and_then(|value| value.as_f64())
+            .unwrap_or_default();
+        Ok(ToolResult::Output(futures::stream::iter(vec![
+            ToolOutput::text((a * b).to_string()),
+        ])))
     }
 }
 
@@ -118,7 +144,7 @@ struct CalculatorSubAgentTool {
 
 impl CalculatorSubAgentTool {
     fn emit_sub_event(
-        payload: SubSessionEventPayload,
+        event: ProtocolEvent,
         thread_id: &Option<remi_agentloop_core::types::ThreadId>,
         run_id: &Option<remi_agentloop_core::types::RunId>,
     ) -> Option<ToolOutput> {
@@ -129,15 +155,19 @@ impl CalculatorSubAgentTool {
             "calculator",
             Some("calculator".to_string()),
             0,
-            payload,
+            event,
         )))
     }
 }
 
 impl Tool for CalculatorSubAgentTool {
-    fn name(&self) -> &str { "calculator_subagent" }
+    fn name(&self) -> &str {
+        "calculator_subagent"
+    }
 
-    fn description(&self) -> &str { "Delegate arithmetic to an isolated calculator sub-agent." }
+    fn description(&self) -> &str {
+        "Delegate arithmetic to an isolated calculator sub-agent."
+    }
 
     fn parameters_schema(&self) -> serde_json::Value {
         json!({
@@ -153,7 +183,7 @@ impl Tool for CalculatorSubAgentTool {
         &self,
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
-        _ctx: &ToolContext,
+        _ctx: ChatCtx,
     ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
         let expression = arguments
             .get("expression")
@@ -171,7 +201,10 @@ impl Tool for CalculatorSubAgentTool {
                 .max_turns(6)
                 .build_loop();
 
-            let inner_stream = match agent.chat(LoopInput::start(expression)).await {
+            let inner_stream = match agent
+                .chat(ChatCtx::default(), LoopInput::start(expression))
+                .await
+            {
                 Ok(stream) => stream,
                 Err(error) => {
                     yield ToolOutput::text(format!("Sub-agent failed: {error}"));
@@ -189,40 +222,40 @@ impl Tool for CalculatorSubAgentTool {
                     AgentEvent::RunStart { thread_id: sub_thread_id, run_id: sub_run_id, .. } => {
                         thread_id = Some(sub_thread_id.clone());
                         run_id = Some(sub_run_id.clone());
-                        if let Some(output) = Self::emit_sub_event(SubSessionEventPayload::Start, &thread_id, &run_id) {
+                        if let Some(output) = Self::emit_sub_event(ProtocolEvent::RunStart { thread_id: sub_thread_id.to_string(), run_id: sub_run_id.to_string(), metadata: None }, &thread_id, &run_id) {
                             yield output;
                         }
                     }
                     AgentEvent::TextDelta(content) => {
                         final_output.push_str(&content);
-                        if let Some(output) = Self::emit_sub_event(SubSessionEventPayload::Delta { content }, &thread_id, &run_id) {
+                        if let Some(output) = Self::emit_sub_event(ProtocolEvent::Delta { content, role: None }, &thread_id, &run_id) {
                             yield output;
                         }
                     }
                     AgentEvent::ToolCallStart { id, name } => {
-                        if let Some(output) = Self::emit_sub_event(SubSessionEventPayload::ToolCallStart { id, name }, &thread_id, &run_id) {
+                        if let Some(output) = Self::emit_sub_event(ProtocolEvent::ToolCallStart { id, name }, &thread_id, &run_id) {
                             yield output;
                         }
                     }
                     AgentEvent::ToolCallArgumentsDelta { id, delta } => {
-                        if let Some(output) = Self::emit_sub_event(SubSessionEventPayload::ToolCallArgumentsDelta { id, delta }, &thread_id, &run_id) {
+                        if let Some(output) = Self::emit_sub_event(ProtocolEvent::ToolCallDelta { id, arguments_delta: delta }, &thread_id, &run_id) {
                             yield output;
                         }
                     }
                     AgentEvent::ToolResult { id, name, result } => {
-                        if let Some(output) = Self::emit_sub_event(SubSessionEventPayload::ToolResult { id, name, result }, &thread_id, &run_id) {
+                        if let Some(output) = Self::emit_sub_event(ProtocolEvent::ToolResult { id, name, result }, &thread_id, &run_id) {
                             yield output;
                         }
                     }
                     AgentEvent::Done => {
-                        if let Some(output) = Self::emit_sub_event(SubSessionEventPayload::Done { final_output: Some(final_output.clone()) }, &thread_id, &run_id) {
+                        if let Some(output) = Self::emit_sub_event(ProtocolEvent::Custom { event_type: "sub_session_done".to_string(), extra: json!({ "final_output": final_output.clone() }) }, &thread_id, &run_id) {
                             yield output;
                         }
                         yield ToolOutput::text(final_output.clone());
                         return;
                     }
                     AgentEvent::Error(error) => {
-                        if let Some(output) = Self::emit_sub_event(SubSessionEventPayload::Error { message: error.to_string() }, &thread_id, &run_id) {
+                        if let Some(output) = Self::emit_sub_event(ProtocolEvent::Error { message: error.to_string(), code: None }, &thread_id, &run_id) {
                             yield output;
                         }
                         yield ToolOutput::text(format!("Sub-agent failed: {error}"));
@@ -237,7 +270,8 @@ impl Tool for CalculatorSubAgentTool {
                     | AgentEvent::Cancelled
                     | AgentEvent::Checkpoint(_)
                     | AgentEvent::NeedToolExecution { .. }
-                    | AgentEvent::SubSession(_) => {}
+                    | AgentEvent::SubSession(_)
+                    | AgentEvent::Custom { .. } => {}
                 }
             }
         }))
@@ -311,7 +345,10 @@ async fn calculator_sub_agent_streams_sub_session_but_only_returns_final_tool_re
         .build_loop();
 
     let stream = agent
-        .chat(LoopInput::start("Calculate (3 + 7) * 2"))
+        .chat(
+            ChatCtx::default(),
+            LoopInput::start("Calculate (3 + 7) * 2"),
+        )
         .await
         .unwrap();
     let events = stream.collect::<Vec<_>>().await;
@@ -319,23 +356,23 @@ async fn calculator_sub_agent_streams_sub_session_but_only_returns_final_tool_re
     assert!(events.iter().any(|event| matches!(
         event,
         AgentEvent::SubSession(SubSessionEvent {
-            payload: SubSessionEventPayload::Start,
+            event,
             ..
-        })
+        }) if matches!(event.as_ref(), ProtocolEvent::RunStart { .. })
     )));
     assert!(events.iter().any(|event| matches!(
         event,
         AgentEvent::SubSession(SubSessionEvent {
-            payload: SubSessionEventPayload::ToolCallStart { name, .. },
+            event,
             ..
-        }) if name == "add"
+        }) if matches!(event.as_ref(), ProtocolEvent::ToolCallStart { name, .. } if name == "add")
     )));
     assert!(events.iter().any(|event| matches!(
         event,
         AgentEvent::SubSession(SubSessionEvent {
-            payload: SubSessionEventPayload::ToolCallStart { name, .. },
+            event,
             ..
-        }) if name == "multiply"
+        }) if matches!(event.as_ref(), ProtocolEvent::ToolCallStart { name, .. } if name == "multiply")
     )));
     assert!(events.iter().any(|event| matches!(
         event,
@@ -348,7 +385,57 @@ async fn calculator_sub_agent_streams_sub_session_but_only_returns_final_tool_re
 
     let resumed_messages = &outer_requests[1].messages;
     assert_eq!(resumed_messages.len(), 3);
-    assert!(resumed_messages.iter().all(|message| !message.content.text_content().contains("call-add")));
-    assert!(resumed_messages.iter().all(|message| !message.content.text_content().contains("multiply")));
+    assert!(resumed_messages
+        .iter()
+        .all(|message| !message.content.text_content().contains("call-add")));
+    assert!(resumed_messages
+        .iter()
+        .all(|message| !message.content.text_content().contains("multiply")));
     assert_eq!(resumed_messages[2].content.text_content(), "20");
+}
+
+#[test]
+fn sub_session_event_serializes_nested_protocol_event() {
+    let event = SubSessionEvent::new(
+        "parent-call",
+        remi_agentloop_core::types::ThreadId("thread-1".to_string()),
+        remi_agentloop_core::types::RunId("run-1".to_string()),
+        "calculator",
+        Some("Calculator".to_string()),
+        1,
+        ProtocolEvent::Delta {
+            content: "hello".to_string(),
+            role: None,
+        },
+    );
+
+    let value = serde_json::to_value(&event).unwrap();
+    assert!(value.get("sub_type").is_none());
+    assert_eq!(value["event"]["type"], "delta");
+    assert_eq!(value["event"]["content"], "hello");
+
+    let round_trip: SubSessionEvent = serde_json::from_value(value).unwrap();
+    assert!(matches!(
+        round_trip.event.as_ref(),
+        ProtocolEvent::Delta { content, .. } if content == "hello"
+    ));
+}
+
+#[test]
+fn protocol_sub_session_conversion_preserves_nested_event() {
+    let event = AgentEvent::SubSession(SubSessionEvent::new(
+        "parent-call",
+        remi_agentloop_core::types::ThreadId("thread-1".to_string()),
+        remi_agentloop_core::types::RunId("run-1".to_string()),
+        "calculator",
+        None,
+        0,
+        ProtocolEvent::Done,
+    ));
+
+    let protocol = ProtocolEvent::from(event);
+    assert!(matches!(
+        protocol,
+        ProtocolEvent::SubSession { event, .. } if matches!(event.as_ref(), ProtocolEvent::Done)
+    ));
 }

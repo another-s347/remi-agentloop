@@ -15,8 +15,8 @@ use crate::tool::registry::{DefaultToolRegistry, ToolRegistry};
 use crate::tool::Tool;
 use crate::tracing::{DynTracer, ResumeTrace, Tracer};
 use crate::types::{
-    AgentEvent, ChatInput, ChatReplayCursor, ChatSessionBundle, Content, Message, MessageId,
-    Role, ThreadId, ToolCallOutcome, ChatCtx, ChatCtxState, LoopInput, RunId,
+    AgentEvent, ChatCtx, ChatCtxState, ChatInput, ChatReplayCursor, ChatSessionBundle, Content,
+    LoopInput, Message, MessageId, Role, RunId, ThreadId, ToolCallOutcome,
 };
 
 // ── Typestate markers ─────────────────────────────────────────────────────────
@@ -451,11 +451,15 @@ impl<M: ChatModel, S: ContextStore, C: CheckpointStore> BuiltAgent<M, S, C> {
         let thread_id = state.thread_id.clone();
         let run_id = state.run_id.clone();
         let initial_known_msg_count = state.messages.len();
-        let ctx = ChatCtx::with_ids(state.thread_id.clone(), state.run_id.clone(), ChatCtxState {
-            user_state: state.user_state.clone(),
-            metadata: state.config.metadata.clone(),
-            ..ChatCtxState::default()
-        });
+        let ctx = ChatCtx::with_ids(
+            state.thread_id.clone(),
+            state.run_id.clone(),
+            ChatCtxState {
+                user_state: state.user_state.clone(),
+                metadata: state.config.metadata.clone(),
+                ..ChatCtxState::default()
+            },
+        );
         let inner_stream = self.inner.run(ctx, state, action, emit_run_start);
         self.wrap_stream(thread_id, run_id, initial_known_msg_count, inner_stream)
     }
@@ -583,7 +587,9 @@ impl<M: ChatModel, S: ContextStore, C: CheckpointStore> BuiltAgent<M, S, C> {
             .list_by_run(&checkpoint.run_id)
             .await?;
 
-        Ok(Some(ChatSessionBundle::new(checkpoint.state).with_checkpoints(checkpoints)))
+        Ok(Some(
+            ChatSessionBundle::new(checkpoint.state).with_checkpoints(checkpoints),
+        ))
     }
 
     /// Start a replay from a specific historical message on a forked thread.
@@ -601,7 +607,8 @@ impl<M: ChatModel, S: ContextStore, C: CheckpointStore> BuiltAgent<M, S, C> {
             .iter()
             .position(|message| message.id == *up_to_message)
             .ok_or_else(|| AgentError::MessageNotFound(up_to_message.clone()))?;
-        self.replay_from_message_index(thread_id, replay_index).await
+        self.replay_from_message_index(thread_id, replay_index)
+            .await
     }
 
     /// Start a replay from a specific historical message index on a forked thread.
@@ -652,17 +659,16 @@ impl<M: ChatModel, S: ContextStore, C: CheckpointStore> BuiltAgent<M, S, C> {
 
         let cursor = ChatReplayCursor {
             start_message_index: replay_index,
-            start_message_id: replay_state.messages.last().map(|message| message.id.clone()),
+            start_message_id: replay_state
+                .messages
+                .last()
+                .map(|message| message.id.clone()),
         };
         annotate_replay_state(&mut replay_state, thread_id, &source_run_id, cursor);
 
         Ok(Some((
             new_thread,
-            Box::pin(self.run_loop(
-                replay_state,
-                Action::ToolResults(vec![]),
-                false,
-            )),
+            Box::pin(self.run_loop(replay_state, Action::ToolResults(vec![]), false)),
         )))
     }
 
@@ -831,7 +837,8 @@ impl<M: ChatModel, S: ContextStore, C: CheckpointStore> BuiltAgent<M, S, C> {
                     run_id,
                     initial_known_msg_count,
                     inner_stream,
-                )) as Pin<Box<dyn Stream<Item = AgentEvent> + '_>>)
+                ))
+                    as Pin<Box<dyn Stream<Item = AgentEvent> + '_>>)
             }
 
             ChatInput::Resume {
@@ -907,9 +914,9 @@ impl<M: ChatModel, S: ContextStore, C: CheckpointStore> BuiltAgent<M, S, C> {
                     run_id,
                     initial_known_msg_count,
                     inner_stream,
-                )) as Pin<Box<dyn Stream<Item = AgentEvent> + '_>>)
+                ))
+                    as Pin<Box<dyn Stream<Item = AgentEvent> + '_>>)
             }
-
         }
     }
 }

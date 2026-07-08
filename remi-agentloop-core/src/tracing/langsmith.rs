@@ -14,8 +14,8 @@ use uuid::Uuid;
 use crate::config::AgentConfig;
 use crate::tracing::{
     ExternalToolResultTrace, InterruptTrace, ModelEndTrace, ModelStartTrace, ResumeTrace,
-    RunEndTrace, RunStartTrace, RunStatus, ToolEndTrace, ToolExecutionHandoffTrace,
-    ToolStartTrace, Tracer, TurnStartTrace,
+    RunEndTrace, RunStartTrace, RunStatus, ToolEndTrace, ToolExecutionHandoffTrace, ToolStartTrace,
+    Tracer, TurnStartTrace,
 };
 use crate::types::{RunId, SpanKind, SpanNode};
 
@@ -181,7 +181,11 @@ impl LangSmithTracer {
                     Self::log_enqueue_error("PATCH /runs/{id}", &target, &error.to_string());
                 }
             } else {
-                Self::log_enqueue_error("PATCH /runs/{id}", &target, "sender channel already closed");
+                Self::log_enqueue_error(
+                    "PATCH /runs/{id}",
+                    &target,
+                    "sender channel already closed",
+                );
             }
         } else {
             Self::log_enqueue_error("PATCH /runs/{id}", &target, "sender mutex poisoned");
@@ -211,7 +215,9 @@ impl LangSmithTracer {
                         }
                         Ok(_) => {}
                         Err(error) => {
-                            eprintln!("[langsmith] POST /runs transport error for {target}: {error}");
+                            eprintln!(
+                                "[langsmith] POST /runs transport error for {target}: {error}"
+                            );
                         }
                     }
                 }
@@ -592,7 +598,10 @@ impl Tracer for LangSmithTracer {
         async {}
     }
 
-    fn on_tool_execution_handoff(&self, event: &ToolExecutionHandoffTrace) -> impl Future<Output = ()> {
+    fn on_tool_execution_handoff(
+        &self,
+        event: &ToolExecutionHandoffTrace,
+    ) -> impl Future<Output = ()> {
         for tool_call in &event.tool_calls {
             self.post_tool_run(
                 &event.run_id,

@@ -1,6 +1,5 @@
 use super::{
-    tool_to_definition, BoxedToolResult, DynTool, Tool, ToolDefinition,
-    ToolDefinitionContext,
+    tool_to_definition, BoxedToolResult, DynTool, Tool, ToolDefinition, ToolDefinitionContext,
 };
 use crate::error::AgentError;
 use crate::types::{ChatCtx, ParsedToolCall, ResumePayload};
@@ -10,9 +9,8 @@ use std::future::Future;
 use std::pin::Pin;
 
 pub use super::external::{
-    AgentEventEnvelope, ExternalToolAgent as ToolLayerAgent,
-    ExternalToolHook as ToolLayerHook, ExternalToolLayer as ToolLayer,
-    NoopExternalToolHook as NoopToolLayerHook,
+    AgentEventEnvelope, ExternalToolAgent as ToolLayerAgent, ExternalToolHook as ToolLayerHook,
+    ExternalToolLayer as ToolLayer, NoopExternalToolHook as NoopToolLayerHook,
 };
 
 // ── ToolRegistry trait ────────────────────────────────────────────────────────
@@ -150,7 +148,8 @@ impl ToolRegistry for DefaultToolRegistry {
                 let result = match self.get(&tc.name) {
                     Some(tool) => {
                         let tool_ctx = ctx.fork_for_tool(tc.id.clone(), tc.name.clone());
-                        tool.execute_boxed(tc.arguments.clone(), resume, tool_ctx).await
+                        tool.execute_boxed(tc.arguments.clone(), resume, tool_ctx)
+                            .await
                     }
                     None => Err(AgentError::ToolNotFound(tc.name.clone())),
                 };

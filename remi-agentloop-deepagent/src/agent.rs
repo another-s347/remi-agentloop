@@ -66,14 +66,12 @@ impl<M: ChatModel + Clone + Send + Sync + 'static> DeepAgent<M> {
                 user_state: serde_json::Value::Null,
                 ..ToolDefinitionContext::default()
             },
-            LoopInput::Resume { state, .. } => {
-                ToolDefinitionContext {
-                    thread_id: Some(state.thread_id.clone()),
-                    run_id: Some(state.run_id.clone()),
-                    metadata: state.config.metadata.clone(),
-                    user_state: state.user_state.clone(),
-                }
-            }
+            LoopInput::Resume { state, .. } => ToolDefinitionContext {
+                thread_id: Some(state.thread_id.clone()),
+                run_id: Some(state.run_id.clone()),
+                metadata: state.config.metadata.clone(),
+                user_state: state.user_state.clone(),
+            },
         }
     }
 
@@ -108,7 +106,11 @@ impl<M: ChatModel + Clone + Send + Sync + 'static> DeepAgent<M> {
 
     // ── Internal drive loop ───────────────────────────────────────────────────
 
-    fn drive<'a>(&'a self, ctx: ChatCtx, input: LoopInput) -> impl Stream<Item = DeepAgentEvent> + 'a {
+    fn drive<'a>(
+        &'a self,
+        ctx: ChatCtx,
+        input: LoopInput,
+    ) -> impl Stream<Item = DeepAgentEvent> + 'a {
         // Cache local tool definitions for this input.
         let extra_defs = self
             .local_tools

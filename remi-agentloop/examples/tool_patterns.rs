@@ -179,9 +179,8 @@ impl Tool for SummarizeTool {
         Output = Result<ToolResult<impl futures::Stream<Item = ToolOutput>>, AgentError>,
     > {
         async move {
-            let last_query = ctx.with_user_state(|us| {
-                us["last_query"].as_str().unwrap_or("unknown").to_string()
-            });
+            let last_query = ctx
+                .with_user_state(|us| us["last_query"].as_str().unwrap_or("unknown").to_string());
             let max_len = arguments["max_length"].as_u64().unwrap_or(200);
 
             let summary = format!(

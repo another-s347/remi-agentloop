@@ -212,11 +212,7 @@ fn extract_config(input: &LoopInput) -> (String, String, String) {{
 
 // ── web (browser) templates ──────────────────────────────────────────────────
 
-pub fn web_cargo_toml(
-    agent_name: &str,
-    agent_path: &str,
-    remi_agentloop_dep: &str,
-) -> String {
+pub fn web_cargo_toml(agent_name: &str, agent_path: &str, remi_agentloop_dep: &str) -> String {
     let crate_name = format!("{agent_name}-web-entry");
     let agent_path = toml_path(agent_path);
     format!(

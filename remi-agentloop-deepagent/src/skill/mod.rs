@@ -7,9 +7,7 @@ pub mod tools;
 use futures::Stream;
 use remi_core::agent::{Agent, AgentExt};
 use remi_core::error::AgentError;
-use remi_core::tool::{
-    registry::{DefaultToolRegistry, ToolLayerAgent, ToolLayerHook, ToolRegistry},
-};
+use remi_core::tool::registry::{DefaultToolRegistry, ToolLayerAgent, ToolLayerHook, ToolRegistry};
 use remi_core::types::{ChatCtx, LoopInput, ParsedToolCall};
 use std::sync::Arc;
 

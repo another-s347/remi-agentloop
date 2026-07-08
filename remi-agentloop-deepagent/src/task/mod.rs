@@ -19,16 +19,27 @@ use remi_core::builder::AgentBuilder;
 use remi_core::checkpoint::Checkpoint;
 use remi_core::error::AgentError;
 use remi_core::model::ChatModel;
+use remi_core::protocol::ProtocolEvent;
 use remi_core::state::AgentState;
 use remi_core::tool::{Tool, ToolOutput, ToolResult};
 use remi_core::types::{
     AgentEvent, ChatCtx, Content, InterruptInfo, LoopInput, ParsedToolCall, ResumePayload,
-    SubSessionEvent, SubSessionEventPayload, ToolCallOutcome,
+    SubSessionEvent, ToolCallOutcome,
 };
 use remi_tool::{
     BashTool, LocalFsCreateTool, LocalFsLsTool, LocalFsReadTool, LocalFsRemoveTool,
     LocalFsWriteTool,
 };
+
+fn sub_session_done_event(final_output: Option<String>) -> ProtocolEvent {
+    match final_output {
+        Some(final_output) => ProtocolEvent::Custom {
+            event_type: "sub_session_done".to_string(),
+            extra: serde_json::json!({ "final_output": final_output }),
+        },
+        None => ProtocolEvent::Done,
+    }
+}
 use serde_json::json;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -37,10 +48,7 @@ use std::sync::Arc;
 
 /// Object-safe runner type: takes an owned task string, returns a boxed future.
 pub type SubagentEventStream = Pin<Box<dyn Stream<Item = AgentEvent>>>;
-pub type RunnerFn = dyn Fn(
-        ChatCtx,
-        String,
-    ) -> Pin<Box<dyn Future<Output = Result<SubagentEventStream, AgentError>>>>
+pub type RunnerFn = dyn Fn(ChatCtx, String) -> Pin<Box<dyn Future<Output = Result<SubagentEventStream, AgentError>>>>
     + Send
     + Sync;
 
@@ -105,7 +113,11 @@ enum SubagentForwardEvent {
 impl From<AgentEvent> for SubagentForwardEvent {
     fn from(event: AgentEvent) -> Self {
         match event {
-            AgentEvent::RunStart { thread_id, run_id, metadata } => Self::RunStart {
+            AgentEvent::RunStart {
+                thread_id,
+                run_id,
+                metadata,
+            } => Self::RunStart {
                 thread_id: thread_id.0,
                 run_id: run_id.0,
                 metadata,
@@ -121,7 +133,10 @@ impl From<AgentEvent> for SubagentForwardEvent {
             AgentEvent::ToolResult { id, name, result } => Self::ToolResult { id, name, result },
             AgentEvent::Interrupt { interrupts } => Self::Interrupt { interrupts },
             AgentEvent::TurnStart { turn } => Self::TurnStart { turn },
-            AgentEvent::Usage { prompt_tokens, completion_tokens } => Self::Usage {
+            AgentEvent::Usage {
+                prompt_tokens,
+                completion_tokens,
+            } => Self::Usage {
                 prompt_tokens,
                 completion_tokens,
             },
@@ -141,7 +156,7 @@ impl From<AgentEvent> for SubagentForwardEvent {
                 completed_results,
             },
             AgentEvent::SubSession(event) => Self::Error {
-                message: format!("nested sub-session forwarded separately: {:?}", event.payload),
+                message: format!("nested sub-session forwarded separately: {:?}", event.event),
             },
             AgentEvent::Custom { event_type, extra } => Self::Error {
                 message: format!("nested custom event forwarded separately: {event_type} {extra}"),
@@ -277,6 +292,8 @@ impl Tool for SubAgentTaskTool {
 
                 match event {
                     AgentEvent::RunStart { thread_id, run_id, .. } => {
+                        let thread_id_string = thread_id.to_string();
+                        let run_id_string = run_id.to_string();
                         sub_thread_id = Some(thread_id.clone());
                         sub_run_id = Some(run_id.clone());
                         yield ToolOutput::SubSession(SubSessionEvent::new(
@@ -286,7 +303,11 @@ impl Tool for SubAgentTaskTool {
                             agent_name.clone(),
                             title.clone(),
                             0,
-                            SubSessionEventPayload::Start,
+                            ProtocolEvent::RunStart {
+                                thread_id: thread_id_string,
+                                run_id: run_id_string,
+                                metadata: None,
+                            },
                         ));
                         yield ToolOutput::Delta("[sub-agent started]\n".to_string());
                     }
@@ -301,7 +322,10 @@ impl Tool for SubAgentTaskTool {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::Delta { content },
+                                ProtocolEvent::Delta {
+                                    content,
+                                    role: None,
+                                },
                             ));
                         }
                         yield ToolOutput::Delta(delta);
@@ -315,7 +339,7 @@ impl Tool for SubAgentTaskTool {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::ThinkingStart,
+                                ProtocolEvent::ThinkingStart,
                             ));
                         }
                         yield ToolOutput::Delta("[sub-agent thinking]\n".to_string());
@@ -329,7 +353,7 @@ impl Tool for SubAgentTaskTool {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::ThinkingEnd { content },
+                                ProtocolEvent::ThinkingEnd { content },
                             ));
                         }
                         yield ToolOutput::Delta("[sub-agent thinking complete]\n".to_string());
@@ -345,7 +369,7 @@ impl Tool for SubAgentTaskTool {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::ToolCallStart {
+                                ProtocolEvent::ToolCallStart {
                                     id: sub_id,
                                     name: sub_name,
                                 },
@@ -362,7 +386,10 @@ impl Tool for SubAgentTaskTool {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::ToolCallArgumentsDelta { id, delta },
+                                ProtocolEvent::ToolCallDelta {
+                                    id,
+                                    arguments_delta: delta,
+                                },
                             ));
                         }
                     }
@@ -378,7 +405,7 @@ impl Tool for SubAgentTaskTool {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::ToolDelta {
+                                ProtocolEvent::ToolDelta {
                                     id: sub_id,
                                     name: sub_name,
                                     delta: sub_delta,
@@ -399,7 +426,7 @@ impl Tool for SubAgentTaskTool {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::ToolResult {
+                                ProtocolEvent::ToolResult {
                                     id: sub_id,
                                     name: sub_name,
                                     result: sub_result,
@@ -417,7 +444,7 @@ impl Tool for SubAgentTaskTool {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::TurnStart { turn },
+                                ProtocolEvent::TurnStart { turn },
                             ));
                         }
                     }
@@ -430,13 +457,11 @@ impl Tool for SubAgentTaskTool {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::Done {
-                                    final_output: if text.trim().is_empty() {
-                                        None
-                                    } else {
-                                        Some(text.clone())
-                                    },
-                                },
+                                sub_session_done_event(if text.trim().is_empty() {
+                                    None
+                                } else {
+                                    Some(text.clone())
+                                }),
                             ));
                         }
                         break;
@@ -451,8 +476,9 @@ impl Tool for SubAgentTaskTool {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::Error {
+                                ProtocolEvent::Error {
                                     message: message.clone(),
+                                    code: None,
                                 },
                             ));
                         }
@@ -472,8 +498,9 @@ impl Tool for SubAgentTaskTool {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::Error {
+                                ProtocolEvent::Error {
                                     message: message.clone(),
+                                    code: None,
                                 },
                             ));
                         }
@@ -493,8 +520,9 @@ impl Tool for SubAgentTaskTool {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::Error {
+                                ProtocolEvent::Error {
                                     message: message.clone(),
+                                    code: None,
                                 },
                             ));
                         }
@@ -545,7 +573,8 @@ mod tests {
     use std::time::Duration;
 
     type ModelStream = Pin<Box<dyn Stream<Item = ChatResponseChunk> + Send>>;
-    type ModelResponder = dyn Fn(ChatCtx, remi_core::types::ModelRequest) -> ModelStream + Send + Sync;
+    type ModelResponder =
+        dyn Fn(ChatCtx, remi_core::types::ModelRequest) -> ModelStream + Send + Sync;
 
     #[derive(Clone)]
     struct TestModel {
@@ -810,9 +839,7 @@ mod tests {
         Box::pin(stream::iter(chunks))
     }
 
-    async fn collect_events(
-        stream: impl Stream<Item = AgentEvent>,
-    ) -> Vec<AgentEvent> {
+    async fn collect_events(stream: impl Stream<Item = AgentEvent>) -> Vec<AgentEvent> {
         let mut stream = std::pin::pin!(stream);
         let mut events = Vec::new();
         while let Some(event) = stream.next().await {
@@ -1012,17 +1039,16 @@ mod tests {
             }
         }
 
-        assert!(
-            per_tool_delta
-                .get("task-a")
-                .is_some_and(|delta| delta.contains("alpha-output"))
+        assert!(per_tool_delta
+            .get("task-a")
+            .is_some_and(|delta| delta.contains("alpha-output")));
+        assert!(per_tool_delta
+            .get("task-b")
+            .is_some_and(|delta| delta.contains("beta-output")));
+        assert_eq!(
+            tool_results.get("task-a"),
+            Some(&"alpha-output".to_string())
         );
-        assert!(
-            per_tool_delta
-                .get("task-b")
-                .is_some_and(|delta| delta.contains("beta-output"))
-        );
-        assert_eq!(tool_results.get("task-a"), Some(&"alpha-output".to_string()));
         assert_eq!(tool_results.get("task-b"), Some(&"beta-output".to_string()));
         assert_eq!(custom_tool_ids.len(), 2);
         assert!(custom_tool_ids.contains("task-a"));
@@ -1076,11 +1102,10 @@ mod tests {
             .build_loop();
 
         let ctx = ChatCtx::default();
-        let mut stream = std::pin::pin!(
-            agent.chat(ctx.clone(), LoopInput::start("cancel root"))
-                .await
-                .unwrap()
-        );
+        let mut stream = std::pin::pin!(agent
+            .chat(ctx.clone(), LoopInput::start("cancel root"))
+            .await
+            .unwrap());
 
         let mut events = Vec::new();
         while let Some(event) = stream.next().await {
@@ -1094,7 +1119,9 @@ mod tests {
             }
         }
 
-        assert!(events.iter().any(|event| matches!(event, AgentEvent::Cancelled)));
+        assert!(events
+            .iter()
+            .any(|event| matches!(event, AgentEvent::Cancelled)));
     }
 
     #[tokio::test]

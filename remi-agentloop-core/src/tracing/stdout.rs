@@ -5,7 +5,10 @@ pub struct StdoutTracer;
 
 impl Tracer for StdoutTracer {
     fn on_run_start(&self, event: &RunStartTrace) -> impl std::future::Future<Output = ()> {
-        eprintln!("[tracer] run_start  run_id={} span={}", event.run_id, event.span.span_id);
+        eprintln!(
+            "[tracer] run_start  run_id={} span={}",
+            event.run_id, event.span.span_id
+        );
         async {}
     }
     fn on_run_end(&self, event: &RunEndTrace) -> impl std::future::Future<Output = ()> {
@@ -25,7 +28,11 @@ impl Tracer for StdoutTracer {
     fn on_model_end(&self, event: &ModelEndTrace) -> impl std::future::Future<Output = ()> {
         eprintln!(
             "[tracer] model_end  run_id={} span={} turn={} tokens={}+{}",
-            event.run_id, event.span.span_id, event.turn, event.prompt_tokens, event.completion_tokens
+            event.run_id,
+            event.span.span_id,
+            event.turn,
+            event.prompt_tokens,
+            event.completion_tokens
         );
         async {}
     }
@@ -43,12 +50,29 @@ impl Tracer for StdoutTracer {
         );
         async {}
     }
-    fn on_tool_execution_handoff(&self, event: &ToolExecutionHandoffTrace) -> impl std::future::Future<Output = ()> {
-        eprintln!("[tracer] handoff    run_id={} turn={} external_calls={} completed_results={}", event.run_id, event.turn, event.tool_calls.len(), event.completed_results.len());
+    fn on_tool_execution_handoff(
+        &self,
+        event: &ToolExecutionHandoffTrace,
+    ) -> impl std::future::Future<Output = ()> {
+        eprintln!(
+            "[tracer] handoff    run_id={} turn={} external_calls={} completed_results={}",
+            event.run_id,
+            event.turn,
+            event.tool_calls.len(),
+            event.completed_results.len()
+        );
         async {}
     }
-    fn on_external_tool_result(&self, event: &ExternalToolResultTrace) -> impl std::future::Future<Output = ()> {
-        eprintln!("[tracer] ext_result run_id={} tool={} error={}", event.run_id, event.tool_name, event.error.is_some());
+    fn on_external_tool_result(
+        &self,
+        event: &ExternalToolResultTrace,
+    ) -> impl std::future::Future<Output = ()> {
+        eprintln!(
+            "[tracer] ext_result run_id={} tool={} error={}",
+            event.run_id,
+            event.tool_name,
+            event.error.is_some()
+        );
         async {}
     }
     fn on_interrupt(&self, event: &InterruptTrace) -> impl std::future::Future<Output = ()> {

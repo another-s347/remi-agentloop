@@ -3,8 +3,8 @@
 //! [`DeepAgentEvent`] wraps the inner [`AgentEvent`] and adds higher-level
 //! events emitted by the todo and skill layers.
 
-use remi_core::types::{AgentEvent, Message};
 use remi_core::tool::registry::AgentEventEnvelope;
+use remi_core::types::{AgentEvent, Message};
 
 // ── TodoEvent ─────────────────────────────────────────────────────────────────
 

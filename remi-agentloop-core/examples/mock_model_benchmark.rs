@@ -7,9 +7,7 @@ use futures::{Stream, StreamExt};
 use remi_agentloop_core::agent::Agent;
 use remi_agentloop_core::builder::AgentBuilder;
 use remi_agentloop_core::error::AgentError;
-use remi_agentloop_core::tool::{
-    FunctionDefinition, Tool, ToolDefinition, ToolOutput, ToolResult,
-};
+use remi_agentloop_core::tool::{FunctionDefinition, Tool, ToolDefinition, ToolOutput, ToolResult};
 use remi_agentloop_core::types::{
     AgentEvent, ChatCtx, ChatResponseChunk, Content, LoopInput, ModelRequest, ParsedToolCall, Role,
     ToolCallOutcome,

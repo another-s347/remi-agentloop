@@ -15,9 +15,7 @@
 use futures::StreamExt;
 use remi_core::error::AgentError;
 use remi_core::tool::registry::ToolRegistry;
-use remi_core::tool::{
-    BoxedToolResult, ToolDefinition, ToolDefinitionContext, ToolOutput,
-};
+use remi_core::tool::{BoxedToolResult, ToolDefinition, ToolDefinitionContext, ToolOutput};
 use remi_core::types::{ChatCtx, ParsedToolCall, ResumePayload};
 use std::collections::HashMap;
 use std::future::Future;

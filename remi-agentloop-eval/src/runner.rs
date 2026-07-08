@@ -7,8 +7,8 @@ use remi_core::types::{AgentEvent, ChatCtx, LoopInput, Message, Role};
 use crate::capture::SessionCapture;
 use crate::error::EvalError;
 use crate::report::{
-    EvaluationReport, EvaluationRunResult, ReplayEvent, ScoredEvaluationReport,
-    ScoredRunResult, ToolResultRecord, UsageTotals,
+    EvaluationReport, EvaluationRunResult, ReplayEvent, ScoredEvaluationReport, ScoredRunResult,
+    ToolResultRecord, UsageTotals,
 };
 use crate::variant::{ExperimentVariant, ToolOverrideMode};
 
@@ -52,10 +52,7 @@ where
 }
 
 pub trait Scorer {
-    fn score(
-        &self,
-        run: &EvaluationRunResult,
-    ) -> Result<Vec<crate::report::ScoreCard>, EvalError>;
+    fn score(&self, run: &EvaluationRunResult) -> Result<Vec<crate::report::ScoreCard>, EvalError>;
 }
 
 pub fn build_replay_input(capture: &SessionCapture, variant: &ExperimentVariant) -> LoopInput {
@@ -152,14 +149,13 @@ where
                     completion_tokens,
                 } => {
                     usage.prompt_tokens = usage.prompt_tokens.saturating_add(*prompt_tokens);
-                    usage.completion_tokens = usage
-                        .completion_tokens
-                        .saturating_add(*completion_tokens);
+                    usage.completion_tokens =
+                        usage.completion_tokens.saturating_add(*completion_tokens);
                 }
-                    ReplayEvent::Interrupt | ReplayEvent::NeedToolExecution => interrupted = true,
-                    ReplayEvent::Done => done = true,
-                    ReplayEvent::Cancelled => cancelled = true,
-                    ReplayEvent::Error { message } => error = Some(message.clone()),
+                ReplayEvent::Interrupt | ReplayEvent::NeedToolExecution => interrupted = true,
+                ReplayEvent::Done => done = true,
+                ReplayEvent::Cancelled => cancelled = true,
+                ReplayEvent::Error { message } => error = Some(message.clone()),
                 _ => {}
             }
             events.push(event);
@@ -281,8 +277,10 @@ mod tests {
 
     #[test]
     fn replay_input_replaces_or_inserts_system_prompt() {
-        let capture = SessionCapture::new(Message::user("solve"))
-            .history(vec![Message::system("old system"), Message::assistant("ack")]);
+        let capture = SessionCapture::new(Message::user("solve")).history(vec![
+            Message::system("old system"),
+            Message::assistant("ack"),
+        ]);
         let variant = ExperimentVariant::new("v1", "variant 1").system_prompt("new system");
 
         let input = build_replay_input(&capture, &variant);

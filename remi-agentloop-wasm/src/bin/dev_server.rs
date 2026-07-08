@@ -195,7 +195,10 @@ fn make_handler(
                     .build()
                     .unwrap();
                 rt.block_on(async move {
-                    match agent.chat(remi_agentloop::types::ChatCtx::default(), req).await {
+                    match agent
+                        .chat(remi_agentloop::types::ChatCtx::default(), req)
+                        .await
+                    {
                         Ok(stream) => {
                             let mut stream = std::pin::pin!(stream);
                             while let Some(event) = stream.next().await {

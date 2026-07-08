@@ -1,14 +1,24 @@
 use async_stream::stream;
 use futures::{Future, Stream, StreamExt};
 use remi_core::prelude::{
-    AgentError, AgentEvent, ChatCtx, ResumePayload, SubSessionEvent, SubSessionEventPayload,
-    Tool, ToolOutput, ToolResult,
+    AgentError, AgentEvent, ChatCtx, ProtocolEvent, ResumePayload, SubSessionEvent, Tool,
+    ToolOutput, ToolResult,
 };
 use serde_json::Value as JsonValue;
 use std::pin::Pin;
 use std::sync::Arc;
 
 pub type SubAgentEventStream = Pin<Box<dyn Stream<Item = AgentEvent>>>;
+
+fn done_event(final_output: Option<String>) -> ProtocolEvent {
+    match final_output {
+        Some(final_output) => ProtocolEvent::Custom {
+            event_type: "sub_session_done".to_string(),
+            extra: serde_json::json!({ "final_output": final_output }),
+        },
+        None => ProtocolEvent::Done,
+    }
+}
 
 type TitleFn = dyn Fn(&JsonValue) -> Option<String> + Send + Sync;
 type RunnerFn = dyn Fn(JsonValue, ChatCtx) -> Pin<Box<dyn Future<Output = Result<SubAgentEventStream, AgentError>>>>
@@ -35,7 +45,11 @@ impl SubAgentToolAdapter {
         parameters_schema: JsonValue,
         agent_name: impl Into<String>,
         title_from_args: impl Fn(&JsonValue) -> Option<String> + Send + Sync + 'static,
-        runner: impl Fn(JsonValue, ChatCtx) -> Pin<Box<dyn Future<Output = Result<SubAgentEventStream, AgentError>>>>
+        runner: impl Fn(
+                JsonValue,
+                ChatCtx,
+            )
+                -> Pin<Box<dyn Future<Output = Result<SubAgentEventStream, AgentError>>>>
             + Send
             + Sync
             + 'static,
@@ -92,6 +106,8 @@ impl Tool for SubAgentToolAdapter {
             while let Some(event) = inner_stream.next().await {
                 match event {
                     AgentEvent::RunStart { thread_id, run_id, .. } => {
+                        let thread_id_string = thread_id.to_string();
+                        let run_id_string = run_id.to_string();
                         sub_thread_id = Some(thread_id.clone());
                         sub_run_id = Some(run_id.clone());
                         yield ToolOutput::SubSession(SubSessionEvent::new(
@@ -101,7 +117,11 @@ impl Tool for SubAgentToolAdapter {
                             agent_name.clone(),
                             title.clone(),
                             0,
-                            SubSessionEventPayload::Start,
+                            ProtocolEvent::RunStart {
+                                thread_id: thread_id_string,
+                                run_id: run_id_string,
+                                metadata: None,
+                            },
                         ));
                     }
                     AgentEvent::TextDelta(content) => {
@@ -114,7 +134,10 @@ impl Tool for SubAgentToolAdapter {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::Delta { content },
+                                ProtocolEvent::Delta {
+                                    content,
+                                    role: None,
+                                },
                             ));
                         }
                     }
@@ -127,7 +150,7 @@ impl Tool for SubAgentToolAdapter {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::ThinkingStart,
+                                ProtocolEvent::ThinkingStart,
                             ));
                         }
                     }
@@ -140,7 +163,7 @@ impl Tool for SubAgentToolAdapter {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::ThinkingEnd { content },
+                                ProtocolEvent::ThinkingEnd { content },
                             ));
                         }
                     }
@@ -153,7 +176,7 @@ impl Tool for SubAgentToolAdapter {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::ToolCallStart { id, name },
+                                ProtocolEvent::ToolCallStart { id, name },
                             ));
                         }
                     }
@@ -166,7 +189,10 @@ impl Tool for SubAgentToolAdapter {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::ToolCallArgumentsDelta { id, delta },
+                                ProtocolEvent::ToolCallDelta {
+                                    id,
+                                    arguments_delta: delta,
+                                },
                             ));
                         }
                     }
@@ -179,7 +205,7 @@ impl Tool for SubAgentToolAdapter {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::ToolDelta { id, name, delta },
+                                ProtocolEvent::ToolDelta { id, name, delta },
                             ));
                         }
                     }
@@ -192,7 +218,7 @@ impl Tool for SubAgentToolAdapter {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::ToolResult { id, name, result },
+                                ProtocolEvent::ToolResult { id, name, result },
                             ));
                         }
                     }
@@ -205,7 +231,7 @@ impl Tool for SubAgentToolAdapter {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::TurnStart { turn },
+                                ProtocolEvent::TurnStart { turn },
                             ));
                         }
                     }
@@ -218,13 +244,11 @@ impl Tool for SubAgentToolAdapter {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::Done {
-                                    final_output: if final_output.trim().is_empty() {
-                                        None
-                                    } else {
-                                        Some(final_output.clone())
-                                    },
-                                },
+                                done_event(if final_output.trim().is_empty() {
+                                    None
+                                } else {
+                                    Some(final_output.clone())
+                                }),
                             ));
                         }
                         yield ToolOutput::text(final_output.clone());
@@ -240,8 +264,9 @@ impl Tool for SubAgentToolAdapter {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::Error {
+                                ProtocolEvent::Error {
                                     message: message.clone(),
+                                    code: None,
                                 },
                             ));
                         }
@@ -259,8 +284,9 @@ impl Tool for SubAgentToolAdapter {
                                 agent_name.clone(),
                                 title.clone(),
                                 0,
-                                SubSessionEventPayload::Error {
+                                ProtocolEvent::Error {
                                     message: message.clone(),
+                                    code: None,
                                 },
                             ));
                         }
@@ -299,7 +325,12 @@ mod tests {
                 "required": ["query"]
             }),
             "tester",
-            |arguments| arguments.get("query").and_then(JsonValue::as_str).map(ToString::to_string),
+            |arguments| {
+                arguments
+                    .get("query")
+                    .and_then(JsonValue::as_str)
+                    .map(ToString::to_string)
+            },
             |_arguments, _ctx| {
                 Box::pin(async move {
                     Ok(Box::pin(stream::iter(vec![
@@ -339,16 +370,16 @@ mod tests {
         assert!(outputs.iter().any(|item| matches!(
             item,
             ToolOutput::SubSession(SubSessionEvent {
-                payload: SubSessionEventPayload::Start,
+                event,
                 ..
-            })
+            }) if matches!(event.as_ref(), ProtocolEvent::RunStart { .. })
         )));
         assert!(outputs.iter().any(|item| matches!(
             item,
             ToolOutput::SubSession(SubSessionEvent {
-                payload: SubSessionEventPayload::ToolCallStart { name, .. },
+                event,
                 ..
-            }) if name == "calc"
+            }) if matches!(event.as_ref(), ProtocolEvent::ToolCallStart { name, .. } if name == "calc")
         )));
         assert!(outputs.iter().any(|item| matches!(
             item,

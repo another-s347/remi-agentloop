@@ -192,7 +192,10 @@ pub trait DynTracer: Send + Sync {
     fn on_model_end<'a>(&'a self, event: &'a ModelEndTrace) -> BoxFuture<'a>;
     fn on_tool_start<'a>(&'a self, event: &'a ToolStartTrace) -> BoxFuture<'a>;
     fn on_tool_end<'a>(&'a self, event: &'a ToolEndTrace) -> BoxFuture<'a>;
-    fn on_tool_execution_handoff<'a>(&'a self, event: &'a ToolExecutionHandoffTrace) -> BoxFuture<'a>;
+    fn on_tool_execution_handoff<'a>(
+        &'a self,
+        event: &'a ToolExecutionHandoffTrace,
+    ) -> BoxFuture<'a>;
     fn on_external_tool_result<'a>(&'a self, event: &'a ExternalToolResultTrace) -> BoxFuture<'a>;
     fn on_interrupt<'a>(&'a self, event: &'a InterruptTrace) -> BoxFuture<'a>;
     fn on_resume<'a>(&'a self, event: &'a ResumeTrace) -> BoxFuture<'a>;
@@ -220,7 +223,10 @@ impl<T: Tracer + Send + Sync> DynTracer for T {
     fn on_tool_end<'a>(&'a self, event: &'a ToolEndTrace) -> BoxFuture<'a> {
         Box::pin(Tracer::on_tool_end(self, event))
     }
-    fn on_tool_execution_handoff<'a>(&'a self, event: &'a ToolExecutionHandoffTrace) -> BoxFuture<'a> {
+    fn on_tool_execution_handoff<'a>(
+        &'a self,
+        event: &'a ToolExecutionHandoffTrace,
+    ) -> BoxFuture<'a> {
         Box::pin(Tracer::on_tool_execution_handoff(self, event))
     }
     fn on_external_tool_result<'a>(&'a self, event: &'a ExternalToolResultTrace) -> BoxFuture<'a> {
@@ -304,7 +310,10 @@ impl DynTracer for CompositeTracer {
             }
         })
     }
-    fn on_tool_execution_handoff<'a>(&'a self, event: &'a ToolExecutionHandoffTrace) -> BoxFuture<'a> {
+    fn on_tool_execution_handoff<'a>(
+        &'a self,
+        event: &'a ToolExecutionHandoffTrace,
+    ) -> BoxFuture<'a> {
         Box::pin(async move {
             for t in &self.tracers {
                 t.on_tool_execution_handoff(event).await;

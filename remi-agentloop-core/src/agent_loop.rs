@@ -189,7 +189,8 @@ impl<M: ChatModel> AgentLoop<M> {
                 run_id: trace.run_id.clone().unwrap_or_else(RunId::new),
                 turn: trace.turn.max(1),
                 call_index: trace.turn.max(1).saturating_sub(1),
-                response_text: (!trace.model_response.is_empty()).then(|| trace.model_response.clone()),
+                response_text: (!trace.model_response.is_empty())
+                    .then(|| trace.model_response.clone()),
                 tool_calls,
                 prompt_tokens: trace.prompt_tokens,
                 completion_tokens: trace.completion_tokens,
@@ -234,7 +235,10 @@ impl<M: ChatModel> AgentLoop<M> {
 
                 trace.thread_id = thread_id.clone();
                 trace.run_id = Some(run_id.clone());
-                trace.metadata = payload.get("metadata").cloned().filter(|value| !value.is_null());
+                trace.metadata = payload
+                    .get("metadata")
+                    .cloned()
+                    .filter(|value| !value.is_null());
                 trace.run_span = Some(run_span.clone());
                 trace.run_started_at = Some(Instant::now());
                 trace.turn = 1;
@@ -1253,7 +1257,8 @@ impl<M: ChatModel> crate::agent::Agent for AgentLoop<M> {
                                     result: outcome.result.clone(),
                                     error: outcome.error.clone(),
                                     timestamp: chrono::Utc::now(),
-                                }).await;
+                                })
+                                .await;
                             }
                         }
                         Box::pin(self.run(ctx.clone(), state, Action::ToolResults(results), false))

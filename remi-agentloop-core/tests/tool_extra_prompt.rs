@@ -7,8 +7,7 @@ use remi_agentloop_core::agent::Agent;
 use remi_agentloop_core::builder::AgentBuilder;
 use remi_agentloop_core::error::AgentError;
 use remi_agentloop_core::tool::{
-    FunctionDefinition, Tool, ToolDefinition, ToolDefinitionContext, ToolOutput,
-    ToolResult,
+    FunctionDefinition, Tool, ToolDefinition, ToolDefinitionContext, ToolOutput, ToolResult,
 };
 use remi_agentloop_core::types::{AgentEvent, ChatCtx, ChatResponseChunk, LoopInput, ModelRequest};
 use serde_json::json;

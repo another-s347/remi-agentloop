@@ -463,10 +463,10 @@ fn resolve_agentloop_dependency_paths(agent_path: &Path) -> AgentloopDependencyP
     }
 
     AgentloopDependencyPaths {
-        remi_agentloop_dep:
-            "git = \"https://github.com/another-s347/remi-agentloop.git\"".to_string(),
-        remi_agentloop_macros_dep:
-            "git = \"https://github.com/another-s347/remi-agentloop.git\"".to_string(),
+        remi_agentloop_dep: "git = \"https://github.com/another-s347/remi-agentloop.git\""
+            .to_string(),
+        remi_agentloop_macros_dep: "git = \"https://github.com/another-s347/remi-agentloop.git\""
+            .to_string(),
     }
 }
 
@@ -523,7 +523,10 @@ fn find_local_agentloop_repo(agent_path: &Path) -> Option<PathBuf> {
         let parent = ancestor.parent()?;
         let candidate = parent.join("remi-agentloop");
         if candidate.join("remi-agentloop").join("Cargo.toml").exists()
-            && candidate.join("remi-agentloop-macros").join("Cargo.toml").exists()
+            && candidate
+                .join("remi-agentloop-macros")
+                .join("Cargo.toml")
+                .exists()
         {
             return Some(candidate);
         }
@@ -581,6 +584,9 @@ remi-agentloop = { git = "https://github.com/another-s347/remi-agentloop.git", r
             resolved.remi_agentloop_dep,
             "git = \"https://github.com/another-s347/remi-agentloop.git\", rev = \"fc5c9c2f709c905101245a58f13299bef49176f7\""
         );
-        assert_eq!(resolved.remi_agentloop_dep, resolved.remi_agentloop_macros_dep);
+        assert_eq!(
+            resolved.remi_agentloop_dep,
+            resolved.remi_agentloop_macros_dep
+        );
     }
 }

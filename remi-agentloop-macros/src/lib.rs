@@ -280,10 +280,7 @@ struct ParamInfo {
 /// Check if a type looks like `ChatCtx`, `&ChatCtx`, etc.
 fn is_tool_context_type(ty: &Type) -> bool {
     let ts = quote! { #ty }.to_string().replace(" ", "");
-    ts == "ChatCtx"
-        || ts == "&ChatCtx"
-        || ts.ends_with("::ChatCtx")
-        || ts.ends_with("::ChatCtx")
+    ts == "ChatCtx" || ts == "&ChatCtx" || ts.ends_with("::ChatCtx") || ts.ends_with("::ChatCtx")
 }
 
 /// Check if a type looks like `Option<ResumePayload>`, etc.
