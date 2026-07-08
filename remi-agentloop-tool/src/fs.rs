@@ -35,8 +35,9 @@ impl Tool for LocalFsReadTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> impl std::future::Future<Output = Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError>>
-    {
+    ) -> impl std::future::Future<
+        Output = Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError>,
+    > {
         async move {
             let path = arguments["path"]
                 .as_str()
@@ -80,8 +81,9 @@ impl Tool for LocalFsWriteTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> impl std::future::Future<Output = Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError>>
-    {
+    ) -> impl std::future::Future<
+        Output = Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError>,
+    > {
         async move {
             let path = arguments["path"]
                 .as_str()
@@ -130,8 +132,9 @@ impl Tool for LocalFsCreateTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> impl std::future::Future<Output = Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError>>
-    {
+    ) -> impl std::future::Future<
+        Output = Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError>,
+    > {
         async move {
             let path = arguments["path"]
                 .as_str()
@@ -181,8 +184,9 @@ impl Tool for LocalFsRemoveTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> impl std::future::Future<Output = Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError>>
-    {
+    ) -> impl std::future::Future<
+        Output = Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError>,
+    > {
         async move {
             let path = arguments["path"]
                 .as_str()
@@ -235,8 +239,9 @@ impl Tool for LocalFsLsTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> impl std::future::Future<Output = Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError>>
-    {
+    ) -> impl std::future::Future<
+        Output = Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError>,
+    > {
         async move {
             let path = arguments["path"]
                 .as_str()

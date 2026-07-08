@@ -7,6 +7,7 @@ use futures::future::join_all;
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 
 pub use super::external::{
     AgentEventEnvelope, ExternalToolAgent as ToolLayerAgent, ExternalToolHook as ToolLayerHook,
@@ -75,14 +76,14 @@ pub trait ToolRegistry: Send + Sync {
         calls: &'a [ParsedToolCall],
         resume_map: &'a HashMap<String, ResumePayload>,
         ctx: &'a ChatCtx,
-    ) -> Pin<Box<dyn Future<Output = Vec<(String, Result<BoxedToolResult<'a>, AgentError>)>> + 'a>>;
+    ) -> Pin<Box<dyn Future<Output = Vec<(String, Result<BoxedToolResult, AgentError>)>> + 'a>>;
 }
 
 // ── DefaultToolRegistry ───────────────────────────────────────────────────────
 
 /// The standard in-process tool registry backed by a `HashMap` index.
 pub struct DefaultToolRegistry {
-    tools: Vec<Box<dyn DynTool>>,
+    tools: Vec<Arc<dyn DynTool>>,
     index: HashMap<String, usize>,
 }
 
@@ -104,12 +105,12 @@ impl DefaultToolRegistry {
     pub fn register(&mut self, tool: impl Tool + Send + Sync + 'static) {
         let name = tool.name().to_string();
         let idx = self.tools.len();
-        self.tools.push(Box::new(tool));
+        self.tools.push(Arc::new(tool));
         self.index.insert(name, idx);
     }
 
-    pub(crate) fn get(&self, name: &str) -> Option<&dyn DynTool> {
-        self.index.get(name).map(|&i| self.tools[i].as_ref())
+    pub(crate) fn get(&self, name: &str) -> Option<Arc<dyn DynTool>> {
+        self.index.get(name).map(|&i| Arc::clone(&self.tools[i]))
     }
 }
 
@@ -140,7 +141,7 @@ impl ToolRegistry for DefaultToolRegistry {
         calls: &'a [ParsedToolCall],
         resume_map: &'a HashMap<String, ResumePayload>,
         ctx: &'a ChatCtx,
-    ) -> Pin<Box<dyn Future<Output = Vec<(String, Result<BoxedToolResult<'a>, AgentError>)>> + 'a>>
+    ) -> Pin<Box<dyn Future<Output = Vec<(String, Result<BoxedToolResult, AgentError>)>> + 'a>>
     {
         Box::pin(async move {
             let futures = calls.iter().map(|tc| async move {

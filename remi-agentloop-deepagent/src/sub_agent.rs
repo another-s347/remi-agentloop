@@ -8,7 +8,7 @@ use serde_json::Value as JsonValue;
 use std::pin::Pin;
 use std::sync::Arc;
 
-pub type SubAgentEventStream = Pin<Box<dyn Stream<Item = AgentEvent>>>;
+pub type SubAgentEventStream = Pin<Box<dyn Stream<Item = AgentEvent> + 'static>>;
 
 fn done_event(final_output: Option<String>) -> ProtocolEvent {
     match final_output {
@@ -83,7 +83,7 @@ impl Tool for SubAgentToolAdapter {
         arguments: JsonValue,
         _resume: Option<ResumePayload>,
         ctx: ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         let runner = Arc::clone(&self.runner);
         let agent_name = self.agent_name.clone();
         let title = (self.title_from_args)(&arguments);

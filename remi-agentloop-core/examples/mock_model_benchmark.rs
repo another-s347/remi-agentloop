@@ -224,7 +224,7 @@ impl Tool for InternalBenchmarkTool {
         arguments: serde_json::Value,
         _resume: Option<remi_agentloop_core::types::ResumePayload>,
         _ctx: &ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         let payload = arguments
             .get("payload")
             .and_then(|value| value.as_str())

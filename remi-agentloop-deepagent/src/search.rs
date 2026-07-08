@@ -88,8 +88,9 @@ impl Tool for ExaSearchTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> impl std::future::Future<Output = Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError>>
-    {
+    ) -> impl std::future::Future<
+        Output = Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError>,
+    > {
         let api_key = self.api_key.clone();
         let default_num = self.num_results;
         let search_type = self.search_type.clone();

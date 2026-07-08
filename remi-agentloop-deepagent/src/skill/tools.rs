@@ -45,7 +45,7 @@ impl<S: SkillStore + 'static> Tool for SkillSaveTool<S> {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         let name = arguments["name"]
             .as_str()
             .ok_or_else(|| AgentError::tool("skill__save", "missing 'name'"))?
@@ -103,7 +103,7 @@ impl<S: SkillStore + 'static> Tool for SkillGetTool<S> {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         let name = arguments["name"]
             .as_str()
             .ok_or_else(|| AgentError::tool("skill__get", "missing 'name'"))?
@@ -142,7 +142,7 @@ impl<S: SkillStore + 'static> Tool for SkillListTool<S> {
         _arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         let store = self.store.clone();
         let names = store.list().await?;
         let result = if names.is_empty() {
@@ -185,7 +185,7 @@ impl<S: SkillStore + 'static> Tool for SkillDeleteTool<S> {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         let name = arguments["name"]
             .as_str()
             .ok_or_else(|| AgentError::tool("skill__delete", "missing 'name'"))?

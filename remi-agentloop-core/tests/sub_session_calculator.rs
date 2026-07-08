@@ -81,7 +81,7 @@ impl Tool for AddTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         let a = arguments
             .get("a")
             .and_then(|value| value.as_f64())
@@ -123,7 +123,7 @@ impl Tool for MultiplyTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         let a = arguments
             .get("a")
             .and_then(|value| value.as_f64())
@@ -184,7 +184,7 @@ impl Tool for CalculatorSubAgentTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         let expression = arguments
             .get("expression")
             .and_then(|value| value.as_str())

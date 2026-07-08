@@ -60,8 +60,9 @@ impl Tool for WorkspaceBashTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> impl std::future::Future<Output = Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError>>
-    {
+    ) -> impl std::future::Future<
+        Output = Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError>,
+    > {
         let root = self.root.clone();
         async move {
             let command = arguments["command"]
@@ -137,8 +138,9 @@ impl Tool for RootedFsReadTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> impl std::future::Future<Output = Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError>>
-    {
+    ) -> impl std::future::Future<
+        Output = Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError>,
+    > {
         let root = self.root.clone();
         async move {
             let path_str = arguments["path"]
@@ -205,8 +207,9 @@ impl Tool for RootedFsWriteTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> impl std::future::Future<Output = Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError>>
-    {
+    ) -> impl std::future::Future<
+        Output = Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError>,
+    > {
         let root = self.root.clone();
         async move {
             let path_str = arguments["path"]
@@ -261,8 +264,9 @@ impl Tool for RootedFsCreateTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> impl std::future::Future<Output = Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError>>
-    {
+    ) -> impl std::future::Future<
+        Output = Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError>,
+    > {
         let root = self.root.clone();
         async move {
             let path_str = arguments["path"]
@@ -314,8 +318,9 @@ impl Tool for RootedFsRemoveTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> impl std::future::Future<Output = Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError>>
-    {
+    ) -> impl std::future::Future<
+        Output = Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError>,
+    > {
         let root = self.root.clone();
         async move {
             let path_str = arguments["path"]
@@ -370,8 +375,9 @@ impl Tool for RootedFsLsTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> impl std::future::Future<Output = Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError>>
-    {
+    ) -> impl std::future::Future<
+        Output = Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError>,
+    > {
         let root = self.root.clone();
         async move {
             let path_str = arguments["path"]
@@ -442,8 +448,9 @@ impl Tool for MemoryReadTool {
         _arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> impl std::future::Future<Output = Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError>>
-    {
+    ) -> impl std::future::Future<
+        Output = Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError>,
+    > {
         let path = self.path.clone();
         async move {
             Ok(ToolResult::Output(stream! {
@@ -495,8 +502,9 @@ impl Tool for MemoryUpdateTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         _ctx: ChatCtx,
-    ) -> impl std::future::Future<Output = Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError>>
-    {
+    ) -> impl std::future::Future<
+        Output = Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError>,
+    > {
         let path = self.path.clone();
         async move {
             let content = arguments["content"]

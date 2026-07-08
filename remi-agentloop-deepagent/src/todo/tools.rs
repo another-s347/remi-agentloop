@@ -106,7 +106,7 @@ impl Tool for TodoAddTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         ctx: ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         let TodoAddArgs { content } = parse_arguments("todo__add", arguments)?;
 
         let (id, content2) = modify_todos(&ctx, |mut todos| {
@@ -147,7 +147,7 @@ impl Tool for TodoListTool {
         _arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         ctx: ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         let todos = read_todos(&ctx);
         let text = fmt_todos(&todos);
         Ok(ToolResult::Output(stream! {
@@ -177,7 +177,7 @@ impl Tool for TodoCompleteTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         ctx: ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         let TodoIdArgs { id } = parse_arguments("todo__complete", arguments)?;
 
         let msg = modify_todos(&ctx, |mut todos| {
@@ -215,7 +215,7 @@ impl Tool for TodoUpdateTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         ctx: ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         let TodoUpdateArgs { id, content } = parse_arguments("todo__update", arguments)?;
 
         let msg = modify_todos(&ctx, |mut todos| {
@@ -253,7 +253,7 @@ impl Tool for TodoRemoveTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         ctx: ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         let TodoIdArgs { id } = parse_arguments("todo__remove", arguments)?;
 
         let removed = modify_todos(&ctx, |mut todos| {

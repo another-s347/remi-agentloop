@@ -47,7 +47,7 @@ use std::sync::Arc;
 // ── Type alias ────────────────────────────────────────────────────────────────
 
 /// Object-safe runner type: takes an owned task string, returns a boxed future.
-pub type SubagentEventStream = Pin<Box<dyn Stream<Item = AgentEvent>>>;
+pub type SubagentEventStream = Pin<Box<dyn Stream<Item = AgentEvent> + 'static>>;
 pub type RunnerFn = dyn Fn(ChatCtx, String) -> Pin<Box<dyn Future<Output = Result<SubagentEventStream, AgentError>>>>
     + Send
     + Sync;
@@ -258,7 +258,7 @@ impl Tool for SubAgentTaskTool {
         arguments: serde_json::Value,
         _resume: Option<ResumePayload>,
         ctx: ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         let task = arguments["task"]
             .as_str()
             .ok_or_else(|| AgentError::tool("task__run", "missing 'task'"))?
@@ -723,7 +723,7 @@ mod tests {
             arguments: serde_json::Value,
             _resume: Option<ResumePayload>,
             _ctx: ChatCtx,
-        ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+        ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
             let text = arguments
                 .get("text")
                 .and_then(Value::as_str)
@@ -760,7 +760,7 @@ mod tests {
             _arguments: serde_json::Value,
             _resume: Option<ResumePayload>,
             _ctx: ChatCtx,
-        ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+        ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
             let result: ToolResult<stream::Empty<ToolOutput>> = ToolResult::Interrupt(
                 InterruptRequest::new("approval", json!({ "source": "subagent" })),
             );

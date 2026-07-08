@@ -86,7 +86,7 @@ impl Tool for OuterAddTool {
         arguments: serde_json::Value,
         _resume: Option<remi_agentloop_core::types::ResumePayload>,
         _ctx: ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError> {
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         let value = arguments
             .get("value")
             .and_then(|value| value.as_i64())

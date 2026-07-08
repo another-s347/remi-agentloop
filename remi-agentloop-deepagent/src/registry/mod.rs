@@ -83,7 +83,7 @@ impl<R: ToolRegistry> ToolRegistry for FileBackedRegistry<R> {
         calls: &'a [ParsedToolCall],
         resume_map: &'a HashMap<String, ResumePayload>,
         ctx: &'a ChatCtx,
-    ) -> Pin<Box<dyn Future<Output = Vec<(String, Result<BoxedToolResult<'a>, AgentError>)>> + 'a>>
+    ) -> Pin<Box<dyn Future<Output = Vec<(String, Result<BoxedToolResult, AgentError>)>> + 'a>>
     {
         Box::pin(async move {
             let inner_results = self.inner.execute_parallel(calls, resume_map, ctx).await;
@@ -91,7 +91,7 @@ impl<R: ToolRegistry> ToolRegistry for FileBackedRegistry<R> {
             let mut out = Vec::with_capacity(inner_results.len());
 
             for (call_id, result) in inner_results {
-                let new_result: Result<BoxedToolResult<'a>, AgentError> = match result {
+                let new_result: Result<BoxedToolResult, AgentError> = match result {
                     Err(e) => Err(e),
                     Ok(remi_core::tool::ToolResult::Interrupt(req)) => {
                         Ok(remi_core::tool::ToolResult::Interrupt(req))
@@ -159,7 +159,7 @@ impl<R: ToolRegistry> ToolRegistry for FileBackedRegistry<R> {
                             }
                             yield ToolOutput::text(new_result_str);
                         };
-                        let boxed: remi_core::tool::BoxedToolStream<'a> = Box::pin(s);
+                        let boxed: remi_core::tool::BoxedToolStream = Box::pin(s);
                         Ok(remi_core::tool::ToolResult::Output(boxed))
                     }
                 };

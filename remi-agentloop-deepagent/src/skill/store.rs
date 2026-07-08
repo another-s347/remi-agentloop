@@ -6,12 +6,13 @@
 
 use remi_core::error::AgentError;
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 // ── SkillStore trait ──────────────────────────────────────────────────────────
 
 /// Persistent skill storage backend.
+#[allow(async_fn_in_trait)]
 pub trait SkillStore: Send + Sync + 'static {
     /// Save (create or overwrite) a skill.  Returns the storage path/key.
     async fn save(&self, name: &str, content: &str) -> Result<String, AgentError>;

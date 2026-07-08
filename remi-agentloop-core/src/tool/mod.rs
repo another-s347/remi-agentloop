@@ -6,6 +6,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::pin::Pin;
+use std::sync::Arc;
 
 // ── ToolOutput ────────────────────────────────────────────────────────────────
 
@@ -326,7 +327,7 @@ pub trait Tool {
         arguments: serde_json::Value,
         resume: Option<ResumePayload>,
         ctx: ChatCtx,
-    ) -> Result<ToolResult<impl Stream<Item = ToolOutput>>, AgentError>;
+    ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError>;
 }
 
 // ── ToolDefinition ────────────────────────────────────────────────────────────
@@ -349,8 +350,8 @@ pub struct FunctionDefinition {
 
 // ── DynTool ───────────────────────────────────────────────────────────────────
 
-pub type BoxedToolStream<'a> = Pin<Box<dyn Stream<Item = ToolOutput> + 'a>>;
-pub type BoxedToolResult<'a> = ToolResult<BoxedToolStream<'a>>;
+pub type BoxedToolStream = Pin<Box<dyn Stream<Item = ToolOutput> + 'static>>;
+pub type BoxedToolResult = ToolResult<BoxedToolStream>;
 
 /// Object-safe version of Tool (framework-internal)
 pub(crate) trait DynTool: Send + Sync {
@@ -359,15 +360,15 @@ pub(crate) trait DynTool: Send + Sync {
     fn extra_prompt(&self, ctx: &ToolDefinitionContext) -> Option<String>;
     fn parameters_schema(&self) -> serde_json::Value;
     fn enabled(&self, user_state: &serde_json::Value) -> bool;
-    fn execute_boxed<'a>(
-        &'a self,
+    fn execute_boxed(
+        self: Arc<Self>,
         arguments: serde_json::Value,
         resume: Option<ResumePayload>,
         ctx: ChatCtx,
-    ) -> Pin<Box<dyn Future<Output = Result<BoxedToolResult<'a>, AgentError>> + 'a>>;
+    ) -> Pin<Box<dyn Future<Output = Result<BoxedToolResult, AgentError>> + 'static>>;
 }
 
-impl<T: Tool + Send + Sync> DynTool for T {
+impl<T: Tool + Send + Sync + 'static> DynTool for T {
     fn name(&self) -> &str {
         Tool::name(self)
     }
@@ -384,15 +385,15 @@ impl<T: Tool + Send + Sync> DynTool for T {
         Tool::enabled(self, user_state)
     }
 
-    fn execute_boxed<'a>(
-        &'a self,
+    fn execute_boxed(
+        self: Arc<Self>,
         arguments: serde_json::Value,
         resume: Option<ResumePayload>,
         ctx: ChatCtx,
-    ) -> Pin<Box<dyn Future<Output = Result<BoxedToolResult<'a>, AgentError>> + 'a>> {
+    ) -> Pin<Box<dyn Future<Output = Result<BoxedToolResult, AgentError>> + 'static>> {
         Box::pin(async move {
-            let result = Tool::execute(self, arguments, resume, ctx).await?;
-            Ok(result.map_stream(|s| -> BoxedToolStream<'_> { Box::pin(s) }))
+            let result = Tool::execute(self.as_ref(), arguments, resume, ctx).await?;
+            Ok(result.map_stream(|s| -> BoxedToolStream { Box::pin(s) }))
         })
     }
 }
