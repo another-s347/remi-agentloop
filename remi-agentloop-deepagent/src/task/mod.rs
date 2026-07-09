@@ -64,6 +64,7 @@ enum SubagentForwardEvent {
         content: String,
     },
     ThinkingStart,
+    ThinkingDelta(String),
     ThinkingEnd {
         content: String,
     },
@@ -123,6 +124,7 @@ impl From<AgentEvent> for SubagentForwardEvent {
                 metadata,
             },
             AgentEvent::TextDelta(content) => Self::TextDelta { content },
+            AgentEvent::ThinkingDelta(delta) => Self::ThinkingDelta(delta),
             AgentEvent::ThinkingStart => Self::ThinkingStart,
             AgentEvent::ThinkingEnd { content } => Self::ThinkingEnd { content },
             AgentEvent::ToolCallStart { id, name } => Self::ToolCallStart { id, name },
@@ -329,6 +331,19 @@ impl Tool for SubAgentTaskTool {
                             ));
                         }
                         yield ToolOutput::Delta(delta);
+                    }
+                    AgentEvent::ThinkingDelta(delta) => {
+                        if let (Some(thread_id), Some(run_id)) = (&sub_thread_id, &sub_run_id) {
+                            yield ToolOutput::SubSession(SubSessionEvent::new(
+                                String::new(),
+                                thread_id.clone(),
+                                run_id.clone(),
+                                agent_name.clone(),
+                                title.clone(),
+                                0,
+                                ProtocolEvent::ThinkingDelta { content: delta },
+                            ));
+                        }
                     }
                     AgentEvent::ThinkingStart => {
                         if let (Some(thread_id), Some(run_id)) = (&sub_thread_id, &sub_run_id) {

@@ -673,6 +673,9 @@ impl<M: ChatModel> AgentLoop<M> {
                         StepEvent::ReasoningStart => {
                             yield AgentEvent::ThinkingStart;
                         }
+                        StepEvent::ReasoningDelta { content } => {
+                            yield AgentEvent::ThinkingDelta(content);
+                        }
                         StepEvent::ReasoningEnd { content } => {
                             yield AgentEvent::ThinkingEnd { content };
                         }

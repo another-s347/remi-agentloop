@@ -141,6 +141,19 @@ impl Tool for SubAgentToolAdapter {
                             ));
                         }
                     }
+                    AgentEvent::ThinkingDelta(delta) => {
+                        if let (Some(thread_id), Some(run_id)) = (&sub_thread_id, &sub_run_id) {
+                            yield ToolOutput::SubSession(SubSessionEvent::new(
+                                String::new(),
+                                thread_id.clone(),
+                                run_id.clone(),
+                                agent_name.clone(),
+                                title.clone(),
+                                0,
+                                ProtocolEvent::ThinkingDelta { content: delta },
+                            ));
+                        }
+                    }
                     AgentEvent::ThinkingStart => {
                         if let (Some(thread_id), Some(run_id)) = (&sub_thread_id, &sub_run_id) {
                             yield ToolOutput::SubSession(SubSessionEvent::new(

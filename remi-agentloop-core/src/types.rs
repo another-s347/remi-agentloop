@@ -1046,6 +1046,8 @@ pub enum AgentEvent {
     /// Emitted once when a thinking model begins its chain-of-thought.
     /// All events until `ThinkingEnd` occur conceptually inside the thinking phase.
     ThinkingStart,
+    /// Emitted for each thinking/reasoning delta chunk.
+    ThinkingDelta(String),
     /// Emitted when the thinking phase ends. Carries the full accumulated reasoning text.
     ThinkingEnd {
         content: String,

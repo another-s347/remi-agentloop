@@ -32,6 +32,10 @@ pub enum ProtocolEvent {
     #[serde(rename = "thinking_end")]
     ThinkingEnd { content: String },
 
+    /// Emitted for each thinking/reasoning delta chunk.
+    #[serde(rename = "thinking_delta")]
+    ThinkingDelta { content: String },
+
     #[serde(rename = "tool_call_start")]
     ToolCallStart { id: String, name: String },
 
@@ -216,6 +220,7 @@ impl From<AgentEvent> for ProtocolEvent {
             },
             AgentEvent::ThinkingStart => ProtocolEvent::ThinkingStart,
             AgentEvent::ThinkingEnd { content } => ProtocolEvent::ThinkingEnd { content },
+            AgentEvent::ThinkingDelta(delta) => ProtocolEvent::ThinkingDelta { content: delta },
             AgentEvent::ToolCallStart { id, name } => ProtocolEvent::ToolCallStart { id, name },
             AgentEvent::ToolCallArgumentsDelta { id, delta } => ProtocolEvent::ToolCallDelta {
                 id,

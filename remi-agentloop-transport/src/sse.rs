@@ -7,6 +7,7 @@ pub fn encode_sse_event(event: &ProtocolEvent) -> String {
         ProtocolEvent::Delta { .. } => "delta",
         ProtocolEvent::ThinkingStart => "thinking_start",
         ProtocolEvent::ThinkingEnd { .. } => "thinking_end",
+        ProtocolEvent::ThinkingDelta { .. } => "thinking_delta",
         ProtocolEvent::ToolCallStart { .. } => "tool_call_start",
         ProtocolEvent::ToolCallDelta { .. } => "tool_call_delta",
         ProtocolEvent::ToolDelta { .. } => "tool_delta",

@@ -315,6 +315,8 @@ pub enum StepEvent {
     /// Emitted once when the first reasoning/thinking chunk arrives from a thinking model.
     /// All events until `ReasoningEnd` conceptually occur "inside" the thinking phase.
     ReasoningStart,
+    /// Emitted for each reasoning/thinking delta chunk from the model.
+    ReasoningDelta { content: String },
     /// Emitted when reasoning is complete (transition to content/tools or stream done).
     /// Carries the full accumulated chain-of-thought text.
     ReasoningEnd {
@@ -470,6 +472,7 @@ pub fn step<'a, M: ChatModel>(
                         reasoning_open = true;
                         yield StepEvent::ReasoningStart;
                     }
+                    yield StepEvent::ReasoningDelta { content: content.clone() };
                     reasoning_parts.push(content);
                 }
                 ChatResponseChunk::Delta { content, .. } => {

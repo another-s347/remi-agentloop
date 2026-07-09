@@ -312,6 +312,7 @@ fn map_agent_event(event: AgentEvent) -> ReplayEvent {
         AgentEvent::RunStart { .. } => ReplayEvent::RunStart,
         AgentEvent::TextDelta(delta) => ReplayEvent::TextDelta { delta },
         AgentEvent::ThinkingStart => ReplayEvent::ThinkingStart,
+        AgentEvent::ThinkingDelta(_) => ReplayEvent::ThinkingStart,  // treated as thinking activity
         AgentEvent::ThinkingEnd { content } => ReplayEvent::ThinkingEnd { content },
         AgentEvent::ToolCallStart { id, name } => ReplayEvent::ToolCallStart { id, name },
         AgentEvent::ToolCallArgumentsDelta { id, delta } => {
