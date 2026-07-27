@@ -963,6 +963,7 @@ pub enum ChatResponseChunk {
         completion_tokens: u32,
         total_tokens: u32,
     },
+    Error(AgentError),
     Done,
 }
 

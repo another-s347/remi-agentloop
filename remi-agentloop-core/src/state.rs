@@ -506,6 +506,11 @@ pub fn step<'a, M: ChatModel>(
                 ChatResponseChunk::Usage { prompt_tokens, completion_tokens, .. } => {
                     yield StepEvent::Usage { prompt_tokens, completion_tokens };
                 }
+                ChatResponseChunk::Error(error) => {
+                    state.phase = AgentPhase::Error;
+                    yield StepEvent::Error { state, error };
+                    return;
+                }
                 ChatResponseChunk::Done => break,
             }
         }
@@ -566,11 +571,11 @@ pub fn step<'a, M: ChatModel>(
 #[cfg(test)]
 mod tests {
     use super::{apply_provider_request_overrides, metadata_flag};
-    use crate::types::{ChatRequest, Message};
+    use crate::types::{Message, ModelRequest};
     use serde_json::json;
 
-    fn request(model: &str, metadata: Option<serde_json::Value>) -> ChatRequest {
-        ChatRequest {
+    fn request(model: &str, metadata: Option<serde_json::Value>) -> ModelRequest {
+        ModelRequest {
             model: model.to_string(),
             messages: vec![Message::user("hello")],
             tools: None,

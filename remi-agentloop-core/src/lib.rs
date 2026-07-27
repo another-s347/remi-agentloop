@@ -115,7 +115,7 @@ pub mod prelude {
         Checkpoint, CheckpointId, CheckpointStatus, CheckpointStore, InMemoryCheckpointStore,
         NoCheckpointStore,
     };
-    pub use crate::config::{AgentConfig, ConfigProvider};
+    pub use crate::config::{AgentConfig, ConfigProvider, RateLimitRetryPolicy, RetryPolicy};
     pub use crate::context::{ContextStore, ContextStoreExt, InMemoryStore, NoStore};
     pub use crate::error::AgentError;
     pub use crate::interrupt::{InterruptHandler, InterruptRouter};

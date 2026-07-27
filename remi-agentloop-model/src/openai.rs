@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use remi_core::agent::Agent;
 #[cfg(feature = "http-client")]
 use remi_core::config::AgentConfig;
-pub use remi_core::config::RateLimitRetryPolicy;
+pub use remi_core::config::{RateLimitRetryPolicy, RetryPolicy};
 use remi_core::error::AgentError;
 use remi_core::types::{
     ChatCtx, ChatResponseChunk, Content, ContentPart, Message, ModelRequest, Role,
@@ -135,7 +135,7 @@ impl<T: HttpTransport> OpenAIClient<T> {
             base_url: "https://api.openai.com/v1".into(),
             api_key: api_key.into(),
             model: "gpt-4o".into(),
-            rate_limit_retry: None,
+            rate_limit_retry: Some(RetryPolicy::default()),
         }
     }
 
@@ -154,6 +154,10 @@ impl<T: HttpTransport> OpenAIClient<T> {
         self
     }
 
+    pub fn with_retry_policy(self, policy: RetryPolicy) -> Self {
+        self.with_rate_limit_retry(policy)
+    }
+
     pub fn with_default_rate_limit_retry(self) -> Self {
         self.with_rate_limit_retry(RateLimitRetryPolicy::default())
     }
@@ -161,6 +165,10 @@ impl<T: HttpTransport> OpenAIClient<T> {
     pub fn without_rate_limit_retry(mut self) -> Self {
         self.rate_limit_retry = None;
         self
+    }
+
+    pub fn without_retry(self) -> Self {
+        self.without_rate_limit_retry()
     }
 }
 
@@ -203,6 +211,10 @@ fn model_http_error(status: u16, body_text: &str, retries_used: usize) -> AgentE
         ));
     }
     AgentError::model(format!("HTTP {status}: {body_text}"))
+}
+
+fn is_retryable_http_status(status: u16) -> bool {
+    matches!(status, 408 | 429 | 500 | 502 | 503 | 504)
 }
 
 fn chunk_has_ttft_signal(chunk: &OAIChatCompletionChunk) -> bool {
@@ -453,123 +465,164 @@ impl<T: HttpTransport> Agent for OpenAIClient<T> {
                 ("Content-Type".into(), "application/json".into()),
             ];
 
-            let mut retries_used = 0usize;
-            let (response, request_started_at) = loop {
-                let request_started_at = Instant::now();
-                let response = transport
-                    .post_streaming(url.clone(), headers.clone(), body.clone())
-                    .await
-                    .map_err(|e| {
-                        AgentError::model(format!(
-                            "streaming request failed model={} base_url={} detail={} debug={:?}",
-                            request_model, request_base_url, e, e
-                        ))
-                    })?;
-
-                if (200..300).contains(&response.status) {
-                    break (response, request_started_at);
-                }
-
-                let status = response.status;
-                let retry_after = retry_after_delay(&response.headers);
-                let body_text = read_response_body(response.body).await;
-
-                if status == 429 {
-                    if let Some(policy) = &rate_limit_retry {
-                        if retries_used < policy.max_retries {
-                            let delay = policy.delay_for_retry(retries_used, retry_after);
-                            retries_used += 1;
-                            if !delay.is_zero() {
-                                Delay::new(delay).await;
-                            }
-                            continue;
-                        }
-                    }
-                }
-
-                return Err(AgentError::model(format!(
-                    "{} model={} base_url={}",
-                    model_http_error(status, &body_text, retries_used),
-                    request_model,
-                    request_base_url
-                )));
-            };
-
-            // Parse SSE from the streaming body — transport-agnostic
-            let lines = remi_transport::http::sse_lines(response.body);
-
             Ok(stream! {
-                let mut lines = std::pin::pin!(lines);
-                let mut ttft_logged = false;
-                while let Some(line) = lines.next().await {
+                let mut retries_used = 0usize;
+                'attempt: loop {
                     if ctx.is_cancelled() {
-                        break;
+                        return;
                     }
-                    if line.is_empty() || line.starts_with(':') {
-                        continue;
-                    }
-                    if let Some(data) = line
-                        .strip_prefix("data: ")
-                        .or_else(|| line.strip_prefix("data:"))
+
+                    let request_started_at = Instant::now();
+                    let response = match transport
+                        .post_streaming(url.clone(), headers.clone(), body.clone())
+                        .await
                     {
-                        let data = data.trim_start();
-                        if data == "[DONE]" {
-                            // keep reading — some APIs send usage chunk after [DONE]
+                        Ok(response) => response,
+                        Err(error) => {
+                            if let Some(policy) = &rate_limit_retry {
+                                if retries_used < policy.max_retries {
+                                    let delay = policy.delay_for_retry(retries_used, None);
+                                    retries_used += 1;
+                                    if !delay.is_zero() {
+                                        Delay::new(delay).await;
+                                    }
+                                    continue 'attempt;
+                                }
+                            }
+                            yield ChatResponseChunk::Error(AgentError::model(format!(
+                                "streaming request failed model={} base_url={} after {} retries: {}",
+                                request_model,
+                                request_base_url,
+                                retries_used,
+                                error,
+                            )));
+                            return;
+                        }
+                    };
+
+                    if !(200..300).contains(&response.status) {
+                        let status = response.status;
+                        let retry_after = retry_after_delay(&response.headers);
+                        let body_text = read_response_body(response.body).await;
+                        if is_retryable_http_status(status) {
+                            if let Some(policy) = &rate_limit_retry {
+                                if retries_used < policy.max_retries {
+                                    let delay = policy.delay_for_retry(retries_used, retry_after);
+                                    retries_used += 1;
+                                    if !delay.is_zero() {
+                                        Delay::new(delay).await;
+                                    }
+                                    continue 'attempt;
+                                }
+                            }
+                        }
+                        yield ChatResponseChunk::Error(AgentError::model(format!(
+                            "{} model={} base_url={}",
+                            model_http_error(status, &body_text, retries_used),
+                            request_model,
+                            request_base_url
+                        )));
+                        return;
+                    }
+
+                    let lines = remi_transport::http::sse_lines(response.body);
+                    let mut lines = std::pin::pin!(lines);
+                    let mut ttft_logged = false;
+                    let mut emitted_output = false;
+                    let mut saw_terminal = false;
+                    let mut stream_error = None;
+
+                    while let Some(line) = lines.next().await {
+                        if ctx.is_cancelled() {
+                            return;
+                        }
+                        let line = match line {
+                            Ok(line) => line,
+                            Err(error) => {
+                                stream_error = Some(error.to_string());
+                                break;
+                            }
+                        };
+                        if line.is_empty() || line.starts_with(':') {
                             continue;
                         }
-                        match serde_json::from_str::<OAIChatCompletionChunk>(data) {
-                            Err(_) => continue,
-                            Ok(chunk) => {
-                                if !ttft_logged && chunk_has_ttft_signal(&chunk) {
-                                    ttft_logged = true;
-                                    tracing::info!(
-                                        model = %request_model,
-                                        base_url = %request_base_url,
-                                        retries_used,
-                                        ttft_ms = request_started_at.elapsed().as_millis(),
-                                        "Model TTFT"
-                                    );
-                                }
-                                if let Some(usage) = chunk.usage {
-                                    yield ChatResponseChunk::Usage {
-                                        prompt_tokens: usage.prompt_tokens,
-                                        completion_tokens: usage.completion_tokens,
-                                        total_tokens: usage.total_tokens,
-                                    };
-                                }
-                                for choice in &chunk.choices {
-                                    if let Some(rc) = &choice.delta.reasoning_content {
-                                        if !rc.is_empty() {
-                                            yield ChatResponseChunk::ReasoningDelta { content: rc.clone() };
-                                        }
+                        if let Some(data) = line
+                            .strip_prefix("data: ")
+                            .or_else(|| line.strip_prefix("data:"))
+                        {
+                            let data = data.trim_start();
+                            if data == "[DONE]" {
+                                saw_terminal = true;
+                                // Keep reading: some APIs send a usage chunk after [DONE].
+                                continue;
+                            }
+                            match serde_json::from_str::<OAIChatCompletionChunk>(data) {
+                                Err(_) => continue,
+                                Ok(chunk) => {
+                                    if chunk.choices.iter().any(|choice| {
+                                        choice
+                                            .finish_reason
+                                            .as_deref()
+                                            .is_some_and(|reason| !reason.is_empty())
+                                    }) {
+                                        saw_terminal = true;
                                     }
-                                    if let Some(content) = &choice.delta.content {
-                                        if !content.is_empty() {
-                                            let role = choice.delta.role.as_deref().map(|r| match r {
-                                                "user" => Role::User,
-                                                "system" => Role::System,
-                                                "tool" => Role::Tool,
-                                                _ => Role::Assistant,
-                                            });
-                                            yield ChatResponseChunk::Delta { content: content.clone(), role };
-                                        }
+                                    if !ttft_logged && chunk_has_ttft_signal(&chunk) {
+                                        ttft_logged = true;
+                                        tracing::info!(
+                                            model = %request_model,
+                                            base_url = %request_base_url,
+                                            retries_used,
+                                            ttft_ms = request_started_at.elapsed().as_millis(),
+                                            "Model TTFT"
+                                        );
                                     }
-                                    if let Some(tool_calls) = &choice.delta.tool_calls {
-                                        for tc in tool_calls {
-                                            if let Some(func) = &tc.function {
-                                                if let (Some(id), Some(name)) = (&tc.id, &func.name) {
-                                                    yield ChatResponseChunk::ToolCallStart {
-                                                        index: tc.index,
-                                                        id: id.clone(),
-                                                        name: name.clone(),
-                                                    };
-                                                }
-                                                if let Some(args_delta) = &func.arguments {
-                                                    if !args_delta.is_empty() {
-                                                        yield ChatResponseChunk::ToolCallDelta {
+                                    if let Some(usage) = chunk.usage {
+                                        emitted_output = true;
+                                        yield ChatResponseChunk::Usage {
+                                            prompt_tokens: usage.prompt_tokens,
+                                            completion_tokens: usage.completion_tokens,
+                                            total_tokens: usage.total_tokens,
+                                        };
+                                    }
+                                    for choice in &chunk.choices {
+                                        if let Some(rc) = &choice.delta.reasoning_content {
+                                            if !rc.is_empty() {
+                                                emitted_output = true;
+                                                yield ChatResponseChunk::ReasoningDelta { content: rc.clone() };
+                                            }
+                                        }
+                                        if let Some(content) = &choice.delta.content {
+                                            if !content.is_empty() {
+                                                emitted_output = true;
+                                                let role = choice.delta.role.as_deref().map(|r| match r {
+                                                    "user" => Role::User,
+                                                    "system" => Role::System,
+                                                    "tool" => Role::Tool,
+                                                    _ => Role::Assistant,
+                                                });
+                                                yield ChatResponseChunk::Delta { content: content.clone(), role };
+                                            }
+                                        }
+                                        if let Some(tool_calls) = &choice.delta.tool_calls {
+                                            for tc in tool_calls {
+                                                if let Some(func) = &tc.function {
+                                                    if let (Some(id), Some(name)) = (&tc.id, &func.name) {
+                                                        emitted_output = true;
+                                                        yield ChatResponseChunk::ToolCallStart {
                                                             index: tc.index,
-                                                            arguments_delta: args_delta.clone(),
+                                                            id: id.clone(),
+                                                            name: name.clone(),
                                                         };
+                                                    }
+                                                    if let Some(args_delta) = &func.arguments {
+                                                        if !args_delta.is_empty() {
+                                                            emitted_output = true;
+                                                            yield ChatResponseChunk::ToolCallDelta {
+                                                                index: tc.index,
+                                                                arguments_delta: args_delta.clone(),
+                                                            };
+                                                        }
                                                     }
                                                 }
                                             }
@@ -579,9 +632,35 @@ impl<T: HttpTransport> Agent for OpenAIClient<T> {
                             }
                         }
                     }
-                }
-                if !ctx.is_cancelled() {
-                    yield ChatResponseChunk::Done;
+
+                    if saw_terminal {
+                        yield ChatResponseChunk::Done;
+                        return;
+                    }
+
+                    let error = stream_error.unwrap_or_else(|| {
+                        "model event stream ended without [DONE] or finish_reason".to_string()
+                    });
+                    if !emitted_output {
+                        if let Some(policy) = &rate_limit_retry {
+                            if retries_used < policy.max_retries {
+                                let delay = policy.delay_for_retry(retries_used, None);
+                                retries_used += 1;
+                                if !delay.is_zero() {
+                                    Delay::new(delay).await;
+                                }
+                                continue 'attempt;
+                            }
+                        }
+                    }
+                    yield ChatResponseChunk::Error(AgentError::model(format!(
+                        "model stream failed model={} base_url={} after {} retries: {}",
+                        request_model,
+                        request_base_url,
+                        retries_used,
+                        error,
+                    )));
+                    return;
                 }
             })
         }
@@ -608,6 +687,8 @@ mod tests {
         status: u16,
         headers: Vec<(String, String)>,
         body: String,
+        transport_error: Option<String>,
+        body_error: Option<String>,
     }
 
     impl TestTransport {
@@ -641,10 +722,17 @@ mod tests {
 
             async move {
                 *call_count.lock().expect("call_count lock poisoned") += 1;
+                if let Some(error) = response.transport_error {
+                    return Err(HttpTransportError::new(error));
+                }
+                let mut chunks = vec![Ok(response.body.into_bytes())];
+                if let Some(error) = response.body_error {
+                    chunks.push(Err(HttpTransportError::new(error)));
+                }
                 Ok(HttpStreamingResponse {
                     status: response.status,
                     headers: response.headers,
-                    body: Box::pin(futures::stream::iter(vec![Ok(response.body.into_bytes())])),
+                    body: Box::pin(futures::stream::iter(chunks)),
                 })
             }
         }
@@ -757,11 +845,15 @@ mod tests {
                 status: 429,
                 headers: vec![("retry-after-ms".into(), "0".into())],
                 body: "rate limited".into(),
+                transport_error: None,
+                body_error: None,
             },
             TestResponse {
                 status: 200,
                 headers: Vec::new(),
                 body: sse_ok_body(),
+                transport_error: None,
+                body_error: None,
             },
         ]);
 
@@ -802,11 +894,15 @@ mod tests {
                 status: 429,
                 headers: vec![("retry-after-ms".into(), "0".into())],
                 body: "rate limited".into(),
+                transport_error: None,
+                body_error: None,
             },
             TestResponse {
                 status: 429,
                 headers: vec![("retry-after-ms".into(), "0".into())],
                 body: "still rate limited".into(),
+                transport_error: None,
+                body_error: None,
             },
         ]);
 
@@ -819,15 +915,183 @@ mod tests {
                 respect_retry_after: true,
             });
 
-        let err = match futures::executor::block_on(client.chat(ChatCtx::default(), request())) {
-            Ok(_) => panic!("chat should fail"),
-            Err(err) => err,
-        };
-
-        assert_eq!(
-            err.to_string(),
-            "Model error: HTTP 429 after 1 retries: still rate limited"
-        );
+        let chunks = futures::executor::block_on(async {
+            let stream = client
+                .chat(ChatCtx::default(), request())
+                .await
+                .expect("chat stream should start");
+            stream.collect::<Vec<_>>().await
+        });
+        assert!(matches!(
+            chunks.as_slice(),
+            [ChatResponseChunk::Error(AgentError::Model(message))]
+                if message.contains("HTTP 429 after 1 retries")
+        ));
         assert_eq!(transport.call_count(), 2);
+    }
+
+    #[test]
+    fn retries_body_error_before_visible_output() {
+        let transport = TestTransport::new(vec![
+            TestResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: String::new(),
+                transport_error: None,
+                body_error: Some("connection reset".into()),
+            },
+            TestResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: sse_ok_body(),
+                transport_error: None,
+                body_error: None,
+            },
+        ]);
+        let client = OpenAIClient::with_transport(transport.clone(), "test-key").with_retry_policy(
+            RetryPolicy {
+                max_retries: 1,
+                initial_delay_ms: 0,
+                max_delay_ms: 0,
+                multiplier: 2.0,
+                respect_retry_after: true,
+            },
+        );
+
+        let chunks = futures::executor::block_on(async {
+            client
+                .chat(ChatCtx::default(), request())
+                .await
+                .unwrap()
+                .collect::<Vec<_>>()
+                .await
+        });
+
+        assert!(matches!(
+            chunks.first(),
+            Some(ChatResponseChunk::Delta { content, .. }) if content == "hi"
+        ));
+        assert!(matches!(chunks.last(), Some(ChatResponseChunk::Done)));
+        assert_eq!(transport.call_count(), 2);
+    }
+
+    #[test]
+    fn retries_request_transport_error() {
+        let transport = TestTransport::new(vec![
+            TestResponse {
+                status: 0,
+                headers: Vec::new(),
+                body: String::new(),
+                transport_error: Some("dns lookup failed".into()),
+                body_error: None,
+            },
+            TestResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: sse_ok_body(),
+                transport_error: None,
+                body_error: None,
+            },
+        ]);
+        let client = OpenAIClient::with_transport(transport.clone(), "test-key").with_retry_policy(
+            RetryPolicy {
+                max_retries: 1,
+                initial_delay_ms: 0,
+                max_delay_ms: 0,
+                multiplier: 2.0,
+                respect_retry_after: true,
+            },
+        );
+
+        let chunks = futures::executor::block_on(async {
+            client
+                .chat(ChatCtx::default(), request())
+                .await
+                .unwrap()
+                .collect::<Vec<_>>()
+                .await
+        });
+
+        assert!(matches!(chunks.last(), Some(ChatResponseChunk::Done)));
+        assert_eq!(transport.call_count(), 2);
+    }
+
+    #[test]
+    fn does_not_retry_non_retryable_http_status() {
+        let transport = TestTransport::new(vec![
+            TestResponse {
+                status: 401,
+                headers: Vec::new(),
+                body: "invalid token".into(),
+                transport_error: None,
+                body_error: None,
+            },
+            TestResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: sse_ok_body(),
+                transport_error: None,
+                body_error: None,
+            },
+        ]);
+        let client = OpenAIClient::with_transport(transport.clone(), "test-key");
+
+        let chunks = futures::executor::block_on(async {
+            client
+                .chat(ChatCtx::default(), request())
+                .await
+                .unwrap()
+                .collect::<Vec<_>>()
+                .await
+        });
+
+        assert!(matches!(
+            chunks.as_slice(),
+            [ChatResponseChunk::Error(AgentError::Model(message))]
+                if message.contains("HTTP 401")
+        ));
+        assert_eq!(transport.call_count(), 1);
+    }
+
+    #[test]
+    fn does_not_retry_body_error_after_visible_output() {
+        let transport = TestTransport::new(vec![
+            TestResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: "data: {\"choices\":[{\"index\":0,\"delta\":{\"content\":\"partial\"},\"finish_reason\":null}]}\n\n".into(),
+                transport_error: None,
+                body_error: Some("connection reset".into()),
+            },
+            TestResponse {
+                status: 200,
+                headers: Vec::new(),
+                body: sse_ok_body(),
+                transport_error: None,
+                body_error: None,
+            },
+        ]);
+        let client = OpenAIClient::with_transport(transport.clone(), "test-key")
+            .with_default_rate_limit_retry();
+
+        let chunks = futures::executor::block_on(async {
+            client
+                .chat(ChatCtx::default(), request())
+                .await
+                .unwrap()
+                .collect::<Vec<_>>()
+                .await
+        });
+
+        assert!(matches!(
+            chunks.first(),
+            Some(ChatResponseChunk::Delta { content, .. }) if content == "partial"
+        ));
+        assert!(matches!(
+            chunks.last(),
+            Some(ChatResponseChunk::Error(AgentError::Model(message)))
+                if message.contains("connection reset")
+        ));
+        assert_eq!(transport.call_count(), 1);
     }
 }
