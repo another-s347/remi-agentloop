@@ -12,8 +12,9 @@ use sentry::protocol::{SpanStatus, Value};
 use sentry::{TransactionContext, TransactionOrSpan};
 
 use crate::tracing::{
-    InterruptTrace, ModelEndTrace, ModelStartTrace, ResumeTrace, RunEndTrace, RunStartTrace,
-    RunStatus, ToolEndTrace, ToolStartTrace, Tracer, TurnStartTrace,
+    ExternalToolResultTrace, InterruptTrace, ModelEndTrace, ModelStartTrace, ResumeTrace,
+    RunEndTrace, RunStartTrace, RunStatus, ToolEndTrace, ToolExecutionHandoffTrace, ToolStartTrace,
+    Tracer, TurnStartTrace,
 };
 use crate::types::{SpanKind, SpanNode};
 
@@ -297,6 +298,64 @@ impl SentryTracer {
         }
     }
 
+    fn external_tool_span_id(run_id: &str, tool_call_id: &str) -> String {
+        format!("external-tool:{run_id}:{tool_call_id}")
+    }
+
+    fn insert_external_tool_span(
+        &self,
+        run_id: &str,
+        turn: usize,
+        call_index: usize,
+        tool_call_id: &str,
+        tool_name: &str,
+        arguments: &serde_json::Value,
+        timestamp: chrono::DateTime<chrono::Utc>,
+    ) {
+        let span_id = Self::external_tool_span_id(run_id, tool_call_id);
+        let (parent_id, parent) = {
+            let active = self.active();
+            if active.contains_key(&span_id) {
+                return;
+            }
+            let Some((parent_id, parent)) = active
+                .iter()
+                .find(|(_, span)| span.run_id == run_id && matches!(span.kind, SpanKind::Run))
+            else {
+                return;
+            };
+            (parent_id.clone(), parent.handle.clone())
+        };
+        let handle: TransactionOrSpan = parent
+            .start_child_with_details(
+                "gen_ai.execute_tool",
+                &format!("execute_tool {tool_name}"),
+                sentry::protocol::SpanId::default(),
+                Self::timestamp(timestamp),
+            )
+            .into();
+        self.set_common(&handle, "execute_tool");
+        handle.set_data("remi.run_id", Value::String(run_id.to_string()));
+        handle.set_data("remi.turn", Value::Number((turn as u64).into()));
+        handle.set_data("remi.call_index", Value::Number((call_index as u64).into()));
+        handle.set_data("gen_ai.tool.name", Value::String(tool_name.to_string()));
+        handle.set_data("gen_ai.tool.type", Value::String("function".into()));
+        handle.set_data(
+            "gen_ai.tool.call.id",
+            Value::String(tool_call_id.to_string()),
+        );
+        self.set_content(&handle, "gen_ai.tool.call.arguments", arguments);
+        self.active().insert(
+            span_id,
+            ActiveSpan {
+                handle,
+                parent_id: Some(parent_id),
+                run_id: run_id.to_string(),
+                kind: SpanKind::Tool,
+            },
+        );
+    }
+
     #[cfg(test)]
     fn active_span_count(&self) -> usize {
         self.active().len()
@@ -428,6 +487,35 @@ impl Tracer for SentryTracer {
         });
     }
 
+    async fn on_tool_execution_handoff(&self, event: &ToolExecutionHandoffTrace) {
+        for (call_index, tool_call) in event.tool_calls.iter().enumerate() {
+            self.insert_external_tool_span(
+                &event.run_id.0,
+                event.turn,
+                call_index,
+                &tool_call.id,
+                &tool_call.name,
+                &tool_call.arguments,
+                event.timestamp,
+            );
+        }
+    }
+
+    async fn on_external_tool_result(&self, event: &ExternalToolResultTrace) {
+        let span_id = Self::external_tool_span_id(&event.run_id.0, &event.tool_call_id);
+        self.finish_span(&span_id, event.timestamp, |span| {
+            if event.error.is_some() {
+                span.set_status(SpanStatus::InternalError);
+                span.set_data("error.type", Value::String("tool_error".into()));
+            } else {
+                span.set_status(SpanStatus::Ok);
+            }
+            if let Some(result) = &event.result {
+                self.set_content(span, "gen_ai.tool.call.result", result);
+            }
+        });
+    }
+
     async fn on_interrupt(&self, event: &InterruptTrace) {
         self.update_span(&event.span.span_id.0, |span| {
             span.set_data(
@@ -465,8 +553,8 @@ mod tests {
 
     use super::{SentryTraceOptions, SentryTracer};
     use crate::tracing::{
-        ModelEndTrace, ModelStartTrace, RunEndTrace, RunStartTrace, RunStatus, ToolEndTrace,
-        ToolStartTrace, Tracer,
+        ExternalToolResultTrace, ModelEndTrace, ModelStartTrace, RunEndTrace, RunStartTrace,
+        RunStatus, ToolCallTrace, ToolEndTrace, ToolExecutionHandoffTrace, ToolStartTrace, Tracer,
     };
     use crate::types::{Message, RunId, SpanKind, SpanNode, ThreadId};
 
@@ -701,6 +789,49 @@ mod tests {
             transaction["spans"][0]["status"],
             Value::String("cancelled".into())
         );
+    }
+
+    #[test]
+    fn external_tool_handoff_and_result_create_tool_span() {
+        let transaction = run_with_capture(SentryTraceOptions::new("remi"), |tracer| {
+            let run = SpanNode::new(SpanKind::Run);
+            futures::executor::block_on(async {
+                tracer.on_run_start(&run_start(&run)).await;
+                tracer
+                    .on_tool_execution_handoff(&ToolExecutionHandoffTrace {
+                        run_id: RunId("run-1".into()),
+                        turn: 1,
+                        tool_calls: vec![ToolCallTrace {
+                            id: "external-1".into(),
+                            name: "now".into(),
+                            arguments: serde_json::json!({}),
+                            result: None,
+                            interrupted: false,
+                            duration: Duration::ZERO,
+                        }],
+                        completed_results: vec![],
+                        timestamp: chrono::Utc::now(),
+                    })
+                    .await;
+                tracer
+                    .on_external_tool_result(&ExternalToolResultTrace {
+                        run_id: RunId("run-1".into()),
+                        tool_call_id: "external-1".into(),
+                        tool_name: "now".into(),
+                        result: Some("2026-07-31".into()),
+                        error: None,
+                        timestamp: chrono::Utc::now(),
+                    })
+                    .await;
+                tracer.on_run_end(&run_end(&run)).await;
+            });
+        });
+
+        let serialized = transaction.to_string();
+        assert!(serialized.contains("gen_ai.execute_tool"));
+        assert!(serialized.contains("external-1"));
+        assert!(serialized.contains("\"now\""));
+        assert!(!serialized.contains("2026-07-31"));
     }
 
     #[test]
