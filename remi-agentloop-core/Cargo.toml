@@ -8,7 +8,7 @@ description = "Core framework for the remi agent loop — types, traits, state m
 [features]
 default = ["native"]
 native = ["tokio/full"]
-tracing-langsmith = ["dep:reqwest"]
+tracing-sentry = ["dep:sentry"]
 
 [dependencies]
 remi-agentloop-macros = { path = "../remi-agentloop-macros" }
@@ -29,5 +29,5 @@ chrono = { workspace = true }
 web-time = { workspace = true }
 base64 = { workspace = true }
 
-# Optional: LangSmith HTTP tracing
-reqwest = { workspace = true, optional = true }
+# Optional: Sentry Agent Tracing
+sentry = { workspace = true, optional = true }

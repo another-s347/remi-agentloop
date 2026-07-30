@@ -245,7 +245,7 @@ impl<M, S, C> AgentBuilder<M, S, C> {
     /// ```ignore
     /// .tracer(StdoutTracer::new())  // prints to stdout
     /// // or
-    /// .tracer(LangSmithTracer::new(api_key, project))  // sends to LangSmith
+    /// .tracer(SentryTracer::new(options)) // sends through the active Sentry hub
     /// ```
     pub fn tracer(mut self, tracer: impl Tracer + Send + Sync + 'static) -> Self {
         self.tracer = Some(Box::new(tracer));
@@ -672,7 +672,7 @@ impl<M: ChatModel, S: ContextStore, C: CheckpointStore> BuiltAgent<M, S, C> {
         )))
     }
 
-    /// Flush any buffered tracing I/O (e.g. pending LangSmith HTTP calls).
+    /// Flush any buffered tracing I/O.
     /// Call this after the agent event stream has been fully consumed.
     pub async fn flush_tracer(&self) {
         self.inner.flush_tracer().await;

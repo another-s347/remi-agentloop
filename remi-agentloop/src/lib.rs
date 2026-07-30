@@ -33,7 +33,7 @@
 //! | `tool-fs` | Enable [`FsTool`] |
 //! | `tool-bash-virtual` | In-process sandboxed bash |
 //! | `tool-fs-virtual` | In-process sandboxed filesystem |
-//! | `tracing-langsmith` | Enable [`LangSmithTracer`] |
+//! | `tracing-sentry` | Enable [`SentryTracer`] |
 //!
 //! For fine-grained control, depend on the individual sub-crates directly
 //! (`remi-agentloop-core`, `remi-agentloop-model`, etc.).
@@ -89,8 +89,8 @@ pub mod prelude {
     pub use remi_model::OpenAIClient;
 
     // Tracing
-    #[cfg(feature = "tracing-langsmith")]
-    pub use remi_core::tracing::LangSmithTracer;
+    #[cfg(feature = "tracing-sentry")]
+    pub use remi_core::tracing::{SentryTraceOptions, SentryTracer};
 
     // Tool implementations
     #[cfg(feature = "tool-bash")]

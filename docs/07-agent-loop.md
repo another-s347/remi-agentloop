@@ -423,7 +423,7 @@ impl<M: ChatModel> AgentBuilder<M> {
         self
     }
 
-    /// 注入追踪器（LangSmith / 自定义 Tracer）
+    /// 注入追踪器（Sentry / 自定义 Tracer）
     pub fn tracer(mut self, tracer: impl Tracer + 'static) -> Self {
         self.tracer = Some(Box::new(tracer));
         self

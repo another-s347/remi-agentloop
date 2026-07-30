@@ -26,7 +26,7 @@
 10. `interrupt.rs` — InterruptHandler trait + InterruptRouter
 11. `tracing/mod.rs` — Tracer trait + DynTracer + CompositeTracer + trace event structs
 12. `tracing/stdout.rs` — StdoutTracer
-13. `tracing/langsmith.rs` — LangSmithTracer [tracing-langsmith]
+13. `tracing/sentry.rs` — SentryTracer [tracing-sentry]
 14. `state.rs` — AgentLoop 状态机 (async-stream, 集成 ContextStore + IDs + interrupt/resume + config + metadata + tracer)
 15. `builder.rs` — Typestate AgentBuilder<M, S> + BuiltAgent + chat_in_thread() + resume_run() + .config() + .tracer() + .interrupt_router()
 
@@ -48,7 +48,7 @@
 26. 多模态示例（图片 + 文本输入）
 27. interrupt/resume 端到端示例（自动审批 + 人工审批混合流程）
 28. WASM 配置注入示例（宿主注入 API key）
-29. LangSmith tracing 端到端示例
+29. Sentry Agent Tracing 端到端示例
 30. metadata 透传示例（业务标签到 tool）
 31. 测试 + 示例
 32. `#[tool]` 宏 + 内置 tool 端到端示例

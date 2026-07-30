@@ -43,7 +43,7 @@ Core traits carry no `Send`/`Sync` bounds, so the same agent code compiles to `w
 A pluggable `Tracer` trait covers the full run lifecycle (run start/end, model call, tool call, interrupt, resume). Built-in backends:
 
 - `StdoutTracer` — structured logging to stdout
-- `LangSmithTracer` — sends traces to [LangSmith](https://smith.langchain.com/) (feature `tracing-langsmith`)
+- `SentryTracer` — emits Sentry Agent Monitoring spans (feature `tracing-sentry`)
 - `CompositeTracer` — fan-out to multiple backends simultaneously
 
 ## Crate structure

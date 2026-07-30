@@ -2,11 +2,11 @@ use crate::types::{InterruptInfo, Message, RunId, SpanNode, ThreadId};
 use serde::Serialize;
 use std::time::Duration;
 
-#[cfg(feature = "tracing-langsmith")]
-pub mod langsmith;
+#[cfg(feature = "tracing-sentry")]
+pub mod sentry;
 pub mod stdout;
-#[cfg(feature = "tracing-langsmith")]
-pub use langsmith::LangSmithTracer;
+#[cfg(feature = "tracing-sentry")]
+pub use self::sentry::{SentryTraceOptions, SentryTracer};
 
 // ── Trace event structs ───────────────────────────────────────────────────────
 

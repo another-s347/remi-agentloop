@@ -975,8 +975,7 @@ async fn run_agent_task(
         }
     } // stream dropped here; borrow on `agent` ends
 
-    // Flush pending tracing I/O (LangSmith HTTP PATCHes) before the
-    // single-threaded runtime shuts down and kills background tasks.
+    // Flush pending tracing I/O before the single-threaded runtime shuts down.
     agent.flush_tracer().await;
 }
 

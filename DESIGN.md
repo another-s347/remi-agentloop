@@ -15,14 +15,14 @@
 - **Interrupt / Resume**：Tool 可请求中断（人工审批、自动化策略检查、外部系统确认等），携带 InterruptId 暂停 AgentLoop，调用方（人工或应用层自动逻辑）处理后 resume 继续。支持多个并行 interrupt + 批量 resume。**RunId 在 interrupt/resume 全程保持不变**——resume 是同一 Run 的延续，不产生新 Run。Tracer 事件链连续，不重发 RunStart
 - **运行时配置注入**：AgentConfig 携带 API key、model、base_url 等参数，不编译进二进制。WASM Guest 通过宿主 set_config() 注入。ConfigProvider trait 支持动态密钥轮换
 - **Metadata 透传**：请求可携带业务自定义 metadata（JSON），透传到 ToolContext、Tracer、RunStart 事件，框架不解释内容
-- **可观测性 / Tracing**：Tracer trait 可插拔追踪后端，覆盖 Run/Model/Tool/Interrupt 全生命周期。内置 LangSmithTracer + StdoutTracer。CompositeTracer 支持多后端
+- **可观测性 / Tracing**：Tracer trait 可插拔追踪后端，覆盖 Run/Model/Tool/Interrupt 全生命周期。内置 SentryTracer + StdoutTracer。CompositeTracer 支持多后端
 - **WASM 兼容**：核心 trait 无 Send/Sync bound，通过 feature flag 切换运行时
 
 ## 技术选型
 
 - **Trait 风格**：RPITIT（Rust 1.75+），实现者直接 `async fn`，适配器零成本
 - **依赖**：futures 0.3 / async-stream / pin-project-lite / serde + serde_json / thiserror / reqwest(可选) / axum(可选) / wasmi(可选) / tokio(native) / wasm-bindgen-futures(wasm-guest)
-- **Feature flags**：`native`(默认) / `http-client` / `http-server` / `wasm-host` / `wasm-guest` / `tracing-langsmith` / `tool-bash` / `tool-fs` / `tool-fs-virtual` / `tools` / `tui`
+- **Feature flags**：`native`(默认) / `http-client` / `http-server` / `wasm-host` / `wasm-guest` / `tracing-sentry` / `tool-bash` / `tool-fs` / `tool-fs-virtual` / `tools` / `tui`
 - **过程宏**：`#[tool]` 宏自动从函数签名生成 Tool impl，doc comment → description，类型 → JSON Schema
 
 ## 概念分层
@@ -65,7 +65,7 @@ src/
 ├── interrupt.rs        # InterruptHandler, InterruptRouter
 ├── tracing/
 │   ├── mod.rs          # Tracer trait, DynTracer, CompositeTracer, trace events
-│   ├── langsmith.rs    # LangSmithTracer [tracing-langsmith]
+│   ├── sentry.rs       # SentryTracer [tracing-sentry]
 │   └── stdout.rs       # StdoutTracer
 ├── tui/                # TUI 终端界面              [tui]
 │   ├── mod.rs          # TuiApp, TuiEvent
@@ -110,7 +110,7 @@ macros/                   # proc-macro crate (remi-agentloop-macros)
 | 10 | [Roadmap](docs/10-roadmap.md) | 6 阶段实现优先级 + 10 项验证检查 |
 | 11 | [Identifiers & Context](docs/11-identifiers-context.md) | ThreadId/RunId/MessageId, ContextStore trait, InMemoryStore |
 | 12 | [Config & Interrupt Handling](docs/12-config.md) | AgentConfig, ConfigProvider, WASM 配置注入, ToolContext(+metadata), InterruptHandler/Router |
-| 13 | [Tracing](docs/13-tracing.md) | Tracer trait, DynTracer, LangSmithTracer, StdoutTracer, CompositeTracer, TracingLayer |
+| 13 | [Tracing](docs/13-tracing.md) | Tracer trait, DynTracer, SentryTracer, StdoutTracer, CompositeTracer, TracingLayer |
 | 14 | [Advanced Patterns](docs/14-advanced-patterns.md) | Task（独立 memory）、Sub-Agent（共享 memory）、会话分叉——可行性分析 + 实现方案 |
 | 15 | [Tool Macro & Builtins](docs/15-tool-macro-builtins.md) | #[tool] 过程宏、BashTool、FsTool、VirtualFsTool |
 | 16 | [TUI](docs/16-tui.md) | Claude Code 风格终端 UI：流式对话、Tool 可视化、Interrupt 审批、斜杠命令 |

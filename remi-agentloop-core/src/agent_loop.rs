@@ -1293,7 +1293,7 @@ impl<M: ChatModel> AgentLoop<M> {
         }
     }
 
-    /// Flush any buffered tracing I/O (e.g. pending LangSmith HTTP calls).
+    /// Flush any buffered tracing I/O.
     ///
     /// Call this after the agent event stream has been fully consumed and
     /// before the async runtime shuts down.

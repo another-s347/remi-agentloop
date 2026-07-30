@@ -1002,7 +1002,7 @@ wasm-host = ["dep:wasmi"]
 wasm-guest = ["dep:wasm-bindgen", "dep:wasm-bindgen-futures"]
 
 # 追踪
-tracing-langsmith = ["dep:reqwest", "dep:chrono"]
+tracing-sentry = ["dep:sentry"]
 ```
 
 ---
