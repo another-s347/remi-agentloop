@@ -502,19 +502,19 @@ async fn main() -> Result<(), AgentError> {
 }
 ```
 
-### 2.11 LangSmith Tracing
+### 2.11 Sentry Agent Tracing
 
 ```rust
 use remi_agentloop::prelude::*;
-use remi_agentloop::tracing::{LangSmithTracer, StdoutTracer, CompositeTracer};
+use remi_agentloop::tracing::{SentryTracer, StdoutTracer, CompositeTracer};
 
 #[tokio::main]
 async fn main() -> Result<(), AgentError> {
     let config = AgentConfig::from_env();
 
-    // 同时追踪到 LangSmith 和 stdout
+    // Sentry SDK 由宿主应用初始化；这里同时写入 Sentry 和 stdout。
     let tracer = CompositeTracer::new()
-        .add(LangSmithTracer::new("ls-api-key").with_project("prod-v2"))
+        .add(SentryTracer::new("assistant").with_provider_name("openai"))
         .add(StdoutTracer::new());
 
     let agent = AgentBuilder::new()
@@ -533,7 +533,7 @@ async fn main() -> Result<(), AgentError> {
             _ => {}
         }
     }
-    // LangSmith 控制台可查看完整的 Run 树：
+    // Sentry Trace Explorer / Agent Monitoring 可查看完整的 span 树：
     // Chain Run → LLM Run(turn 0) → Tool Run(search) → LLM Run(turn 1) → Done
     Ok(())
 }

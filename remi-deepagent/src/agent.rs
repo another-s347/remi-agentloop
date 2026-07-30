@@ -222,7 +222,7 @@ impl<M: ChatModel + Clone + Send + Sync + 'static> DeepAgent<M> {
         }
     }
 
-    /// Flush any buffered tracing I/O (e.g. pending LangSmith HTTP calls).
+    /// Flush any buffered tracing I/O.
     ///
     /// Call this once after the stream returned by `chat()` / `chat_with_history()`
     /// has been fully consumed — before the async runtime shuts down.
@@ -258,8 +258,6 @@ pub struct DeepAgentBuilder<M: ChatModel + Clone + Send + Sync + 'static> {
     result_spill_threshold: usize,
     task_sub_agent_turns: usize,
     search_api_key: Option<String>,
-    langsmith_api_key: Option<String>,
-    langsmith_project: Option<String>,
     /// Model name string for tracing (e.g. "kimi-k2.5"). Does not change which
     /// model is called — that is determined by the `M: ChatModel` instance.
     model_name: Option<String>,
@@ -284,8 +282,6 @@ impl<M: ChatModel + Clone + Send + Sync + 'static> DeepAgentBuilder<M> {
             result_spill_threshold: 4096,
             task_sub_agent_turns: 10,
             search_api_key: None,
-            langsmith_api_key: None,
-            langsmith_project: None,
             model_name: None,
             extra_tools: vec![],
         }
@@ -327,26 +323,6 @@ impl<M: ChatModel + Clone + Send + Sync + 'static> DeepAgentBuilder<M> {
     pub fn exa_from_env(mut self) -> Self {
         if let Ok(k) = std::env::var("EXA_API_KEY") {
             self.search_api_key = Some(k);
-        }
-        self
-    }
-
-    /// Enable LangSmith tracing with the given API key.
-    pub fn langsmith_api_key(mut self, key: impl Into<String>) -> Self {
-        self.langsmith_api_key = Some(key.into());
-        self
-    }
-
-    /// Set the LangSmith project name (default: `"deep-agent"`).
-    pub fn langsmith_project(mut self, project: impl Into<String>) -> Self {
-        self.langsmith_project = Some(project.into());
-        self
-    }
-
-    /// Enable LangSmith tracing if the `LANGSMITH_API_KEY` env var is set.
-    pub fn langsmith_from_env(mut self) -> Self {
-        if let Ok(k) = std::env::var("LANGSMITH_API_KEY") {
-            self.langsmith_api_key = Some(k);
         }
         self
     }
@@ -503,16 +479,6 @@ When unsure, say so. Prefer working solutions over long explanations.\n";
 
         if let Some(name) = self.model_name.clone() {
             core_b = core_b.config(AgentConfig::default().with_model(name));
-        }
-
-        #[cfg(feature = "tracing-langsmith")]
-        if let Some(key) = self.langsmith_api_key.clone() {
-            let project = self
-                .langsmith_project
-                .clone()
-                .unwrap_or_else(|| "deep-agent".to_string());
-            let tracer = remi_core::tracing::LangSmithTracer::new(key).with_project(project);
-            core_b = core_b.tracer(tracer);
         }
 
         let inner = core_b.with_registry(file_backed).build();

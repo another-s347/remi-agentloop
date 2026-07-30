@@ -9,7 +9,6 @@ description = "Deep agent with todo, skill, context-compression, file-backed reg
 default = ["native"]
 native = ["remi-core/native", "tokio/full", "dep:reqwest"]
 skill-virtual = ["dep:bashkit"]
-tracing-langsmith = ["remi-core/tracing-langsmith"]
 tui = [
     "native",
     "dep:ratatui",
@@ -17,7 +16,6 @@ tui = [
     "dep:remi-transport",
     "remi-model/http-client",
     "remi-transport/http-client",
-    "tracing-langsmith",
 ]
 
 [dependencies]

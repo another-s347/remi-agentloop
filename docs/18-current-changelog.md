@@ -91,7 +91,7 @@ Tracing 不再只靠 `RunId + turn + tool_call_id` 做派生，而是显式引�
 - `SpanNode`
 - `SpanKind::{Run, Model, Tool, Subagent, Custom}`
 
-这让 tracing 从“事件日志”提升为“结构化调用树”。后续无论对接 LangSmith、OpenTelemetry 风格后端，还是做自定义 replay，可表达性都明显更好。
+这让 tracing 从“事件日志”提升为“结构化调用树”。后续无论对接 Sentry、OpenTelemetry 风格后端，还是做自定义 replay，可表达性都明显更好。
 
 ---
 
@@ -203,15 +203,15 @@ resume 输入现在显式带上：
 - subagent trace 可以挂到父 tool span 下
 - tool / model / run 的 identity 不再依赖各 tracer 自己派生 UUID
 
-### 5.2 LangSmith tracer 改为基于 span 写入
+### 5.2 远程 tracer 改为基于 span 写入
 
-之前 LangSmith 侧主要靠 `run_id`、`turn`、`tool_call_id` 派生子 run ID。现在改成：
+之前远程后端主要靠 `run_id`、`turn`、`tool_call_id` 派生子 run ID。现在改成：
 
 - `id = event.span.span_id`
 - `parent_run_id = span.parent`
 - `run_type` 从 `SpanKind` 推导
 
-这样 LangSmith 里的层级结构会更稳定，也能自然表达 subagent span。
+这样远程后端里的层级结构会更稳定，也能自然表达 subagent span。
 
 ### 5.3 subagent 事件开始可被父 tracer 转发还原
 

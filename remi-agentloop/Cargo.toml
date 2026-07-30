@@ -14,7 +14,7 @@ http-client = [
     "tokio/full",
 ]
 http-server = ["remi-transport/http-server", "tokio/full"]
-tracing-langsmith = ["http-client", "remi-core/tracing-langsmith"]
+tracing-sentry = ["remi-core/tracing-sentry"]
 tool-bash = ["remi-tool/tool-bash"]
 tool-bash-virtual = ["remi-tool/tool-bash-virtual"]
 tool-fs = ["remi-tool/tool-fs"]

@@ -128,17 +128,6 @@ pub struct SearchConfig {
     pub exa_api_key: Option<String>,
 }
 
-/// `[tracing]` section — observability / LangSmith settings.
-#[derive(Debug, Deserialize, Serialize, Clone, Default)]
-pub struct TracingConfig {
-    /// LangSmith API key.  Falls back to the `LANGSMITH_API_KEY` env var.
-    /// If absent (and env var unset), LangSmith tracing is disabled.
-    pub langsmith_api_key: Option<String>,
-
-    /// LangSmith project (session) name.  Defaults to `"deep-agent"`.
-    pub langsmith_project: Option<String>,
-}
-
 // ── Root config ───────────────────────────────────────────────────────────────
 
 /// Complete deep-agent configuration loaded from `deep-agent.toml`.
@@ -150,8 +139,6 @@ pub struct DeepAgentConfig {
     pub agent: AgentSection,
     #[serde(default)]
     pub search: SearchConfig,
-    #[serde(default)]
-    pub tracing: TracingConfig,
 }
 
 impl DeepAgentConfig {
@@ -170,12 +157,6 @@ impl DeepAgentConfig {
                 .map_err(|e| format!("cannot read {}: {e}", path.display()))?;
             let mut cfg: DeepAgentConfig = toml::from_str(&content)
                 .map_err(|e| format!("invalid TOML in {}: {e}", path.display()))?;
-            // LangSmith key: file value takes priority; fall back to env var
-            if cfg.tracing.langsmith_api_key.is_none() {
-                if let Ok(k) = std::env::var("LANGSMITH_API_KEY") {
-                    cfg.tracing.langsmith_api_key = Some(k);
-                }
-            }
             // If api_key was left blank in the file, fall back to env
             if cfg.model.api_key.is_empty() {
                 cfg.model.api_key = std::env::var("OPENAI_API_KEY")
@@ -259,12 +240,6 @@ impl DeepAgentConfig {
         if let Some(key) = exa_key {
             builder = builder.exa_api_key(key);
         }
-        if let Some(key) = &self.tracing.langsmith_api_key {
-            builder = builder.langsmith_api_key(key.clone());
-        }
-        if let Some(project) = &self.tracing.langsmith_project {
-            builder = builder.langsmith_project(project.clone());
-        }
         builder
     }
 
@@ -326,12 +301,6 @@ result_spill_threshold = 4096
 # exa_api_key = "your-exa-key"
 # (can also be set via EXA_API_KEY env var)
 
-[tracing]
-# LangSmith observability — leave commented to disable.
-# Can also be set via LANGSMITH_API_KEY environment variable.
-# Get your key at https://smith.langchain.com
-# langsmith_api_key = "ls__..."
-# langsmith_project = "deep-agent"
 "#
     }
 
