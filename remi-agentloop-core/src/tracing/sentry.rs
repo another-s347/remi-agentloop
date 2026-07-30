@@ -113,6 +113,15 @@ impl SentryTracer {
         }
     }
 
+    fn run_status(status: &RunStatus) -> SpanStatus {
+        match status {
+            RunStatus::Completed => SpanStatus::Ok,
+            RunStatus::Cancelled | RunStatus::Interrupted => SpanStatus::Cancelled,
+            RunStatus::Error => SpanStatus::InternalError,
+            RunStatus::MaxTurnsExceeded => SpanStatus::ResourceExhausted,
+        }
+    }
+
     fn set_common(&self, span: &TransactionOrSpan, operation: &str) {
         span.set_data("gen_ai.operation.name", Value::String(operation.into()));
         span.set_data(
@@ -336,12 +345,7 @@ impl Tracer for SentryTracer {
                 "remi.total_turns",
                 Value::Number((event.total_turns as u64).into()),
             );
-            span.set_status(match event.status {
-                RunStatus::Completed => SpanStatus::Ok,
-                RunStatus::Cancelled | RunStatus::Interrupted => SpanStatus::Cancelled,
-                RunStatus::Error => SpanStatus::InternalError,
-                RunStatus::MaxTurnsExceeded => SpanStatus::ResourceExhausted,
-            });
+            span.set_status(Self::run_status(&event.status));
             if event.error.is_some() {
                 span.set_data("error.type", Value::String("agent_error".into()));
             }
@@ -457,7 +461,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use sentry::protocol::{EnvelopeItem, Value};
+    use sentry::protocol::{EnvelopeItem, SpanStatus, Value};
 
     use super::{SentryTraceOptions, SentryTracer};
     use crate::tracing::{
@@ -696,6 +700,30 @@ mod tests {
         assert_eq!(
             transaction["spans"][0]["status"],
             Value::String("cancelled".into())
+        );
+    }
+
+    #[test]
+    fn run_status_mapping_is_stable() {
+        assert_eq!(
+            SentryTracer::run_status(&RunStatus::Completed),
+            SpanStatus::Ok
+        );
+        assert_eq!(
+            SentryTracer::run_status(&RunStatus::Cancelled),
+            SpanStatus::Cancelled
+        );
+        assert_eq!(
+            SentryTracer::run_status(&RunStatus::Interrupted),
+            SpanStatus::Cancelled
+        );
+        assert_eq!(
+            SentryTracer::run_status(&RunStatus::Error),
+            SpanStatus::InternalError
+        );
+        assert_eq!(
+            SentryTracer::run_status(&RunStatus::MaxTurnsExceeded),
+            SpanStatus::ResourceExhausted
         );
     }
 }
