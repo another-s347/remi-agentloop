@@ -172,6 +172,7 @@ where
                                 .partition(|tc| self.registry.contains(&tc.name));
 
                             let mut all_outcomes = completed_results;
+                            let mut context_operation = None;
 
                             if !mine.is_empty() {
                                 let tool_ctx = ChatCtx::with_ids(
@@ -234,6 +235,16 @@ where
                                                             extra,
                                                         });
                                                     }
+                                                    ToolOutput::ContextOperation(operation) => {
+                                                        if context_operation.replace(operation).is_some() {
+                                                            yield E::from_agent_event(AgentEvent::Error(
+                                                                AgentError::other(
+                                                                    "multiple context operations in one tool batch are not allowed"
+                                                                )
+                                                            ));
+                                                            return;
+                                                        }
+                                                    }
                                                     ToolOutput::Result(content) => {
                                                         yield E::from_agent_event(AgentEvent::ToolResult {
                                                             id: call_id.clone(),
@@ -255,6 +266,13 @@ where
                                 }
 
                                 state.user_state = tool_ctx.user_state();
+                            }
+
+                            if let Some(operation) = context_operation {
+                                if let Err(error) = state.apply_context_operation(operation) {
+                                    yield E::from_agent_event(AgentEvent::Error(error));
+                                    return;
+                                }
                             }
 
                             if !external.is_empty() {
@@ -296,6 +314,7 @@ where
             LoopInput::Start {
                 message,
                 history,
+                protected_message_ids,
                 mut extra_tools,
                 model,
                 temperature,
@@ -307,6 +326,7 @@ where
                 LoopInput::Start {
                     message,
                     history,
+                    protected_message_ids,
                     extra_tools,
                     model,
                     temperature,

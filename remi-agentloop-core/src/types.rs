@@ -31,6 +31,16 @@ pub struct RunId(pub String);
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct MessageId(pub String);
 
+/// A tool-requested mutation of the conversation context used by subsequent
+/// model calls in the current run.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum ContextOperation {
+    /// Replace every unprotected message before the current run's user
+    /// message. Protected injected context and the current run are retained.
+    ReplacePriorContext { messages: Vec<Message> },
+}
+
 /// Unique identifier for a single tool interrupt instance.
 ///
 /// Returned inside [`InterruptRequest`](crate::tool::InterruptRequest) and
@@ -1340,6 +1350,9 @@ pub enum LoopInput {
         /// Conversation history from prior turns
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         history: Vec<Message>,
+        /// History messages that context operations must retain.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        protected_message_ids: Vec<MessageId>,
         /// Additional tool definitions injected by outer layers
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         extra_tools: Vec<crate::tool::ToolDefinition>,
@@ -1380,6 +1393,7 @@ impl LoopInput {
         Self::Start {
             message: Message::user(msg),
             history: vec![],
+            protected_message_ids: vec![],
             extra_tools: vec![],
             model: None,
             temperature: None,
@@ -1394,6 +1408,7 @@ impl LoopInput {
         Self::Start {
             message: Message::user_content(content),
             history: vec![],
+            protected_message_ids: vec![],
             extra_tools: vec![],
             model: None,
             temperature: None,
@@ -1407,6 +1422,7 @@ impl LoopInput {
         Self::Start {
             message,
             history: vec![],
+            protected_message_ids: vec![],
             extra_tools: vec![],
             model: None,
             temperature: None,
@@ -1433,6 +1449,18 @@ impl LoopInput {
     pub fn history(mut self, msgs: Vec<Message>) -> Self {
         if let Self::Start { history, .. } = &mut self {
             *history = msgs;
+        }
+        self
+    }
+
+    /// Mark history messages that context operations must preserve.
+    pub fn protected_message_ids(mut self, ids: Vec<MessageId>) -> Self {
+        if let Self::Start {
+            protected_message_ids,
+            ..
+        } = &mut self
+        {
+            *protected_message_ids = ids;
         }
         self
     }

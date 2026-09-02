@@ -884,6 +884,7 @@ impl<M: ChatModel> AgentLoop<M> {
 
                             let mut live_streams: SelectAll<std::pin::Pin<Box<dyn Stream<Item = (String, String, ToolOutput)> + '_>>> = SelectAll::new();
                             let mut final_results: std::collections::HashMap<String, Content> = std::collections::HashMap::new();
+                            let mut context_operation = None;
                             let mut subagent_traces: std::collections::HashMap<String, ForwardedSubagentTraceState> = std::collections::HashMap::new();
 
                             for (tool_call_id, tool_result) in tool_results {
@@ -993,6 +994,14 @@ impl<M: ChatModel> AgentLoop<M> {
                                             extra: wrapped_extra,
                                         };
                                     }
+                                    ToolOutput::ContextOperation(operation) => {
+                                        if context_operation.replace(operation).is_some() {
+                                            yield AgentEvent::Error(AgentError::other(
+                                                "multiple context operations in one tool batch are not allowed"
+                                            ));
+                                            return;
+                                        }
+                                    }
                                     ToolOutput::Result(content) => {
                                         yield AgentEvent::ToolResult {
                                             id: tool_call_id.clone(),
@@ -1001,6 +1010,13 @@ impl<M: ChatModel> AgentLoop<M> {
                                         };
                                         final_results.insert(tool_call_id, content);
                                     }
+                                }
+                            }
+
+                            if let Some(operation) = context_operation {
+                                if let Err(error) = state.apply_context_operation(operation) {
+                                    yield AgentEvent::Error(error);
+                                    return;
                                 }
                             }
 
@@ -1193,6 +1209,7 @@ impl<M: ChatModel> crate::agent::Agent for AgentLoop<M> {
                 crate::types::LoopInput::Start {
                     message,
                     history,
+                    protected_message_ids,
                     extra_tools,
                     model,
                     temperature,
@@ -1204,6 +1221,8 @@ impl<M: ChatModel> crate::agent::Agent for AgentLoop<M> {
                         ctx.set_user_state(user_state);
                     }
                     let mut state = self.build_state(history);
+                    state.run_start_message_id = Some(message.id.clone());
+                    state.protected_message_ids = protected_message_ids;
                     self.apply_ctx_to_state(&mut state, &ctx);
 
                     if !extra_tools.is_empty() {

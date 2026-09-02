@@ -135,9 +135,9 @@ pub mod prelude {
     pub use crate::types::{
         AgentEvent, CancellationToken, ChatCtx, ChatCtxState, ChatInput, ChatReplayCursor,
         ChatRequest, ChatResponseChunk, ChatRuntime, ChatSessionBundle, Content, ContentPart,
-        InterruptId, InterruptInfo, LoopInput, Message, MessageId, ModelRequest, ParsedToolCall,
-        ResumePayload, ResumeRoute, Role, RunId, SpanId, SpanKind, SpanNode, SubSessionEvent,
-        ThreadId, ToolCallFrame, ToolCallOutcome, ToolCallResult,
+        ContextOperation, InterruptId, InterruptInfo, LoopInput, Message, MessageId, ModelRequest,
+        ParsedToolCall, ResumePayload, ResumeRoute, Role, RunId, SpanId, SpanKind, SpanNode,
+        SubSessionEvent, ThreadId, ToolCallFrame, ToolCallOutcome, ToolCallResult,
     };
     pub use crate::union::{Union2, Union3, Union4};
 }

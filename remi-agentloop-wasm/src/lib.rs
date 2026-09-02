@@ -309,6 +309,7 @@ fn rust_loop_input_to_wit(input: LoopInput) -> wit::LoopInput {
         LoopInput::Start {
             message,
             history,
+            protected_message_ids: _,
             extra_tools,
             model,
             temperature,
@@ -487,6 +488,8 @@ fn wit_state_to_rust(s: wit::AgentState) -> remi_agentloop::state::AgentState {
         phase: serde_json::from_str(&s.phase_json)
             .unwrap_or(remi_agentloop::state::AgentPhase::Error),
         user_state: serde_json::from_str(&s.user_state_json).unwrap_or(serde_json::Value::Null),
+        run_start_message_id: None,
+        protected_message_ids: Vec::new(),
     }
 }
 

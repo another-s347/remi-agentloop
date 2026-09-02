@@ -822,6 +822,7 @@ impl<M: ChatModel, S: ContextStore, C: CheckpointStore> BuiltAgent<M, S, C> {
                         LoopInput::Start {
                             message,
                             history: vec![],
+                            protected_message_ids: vec![],
                             extra_tools: vec![],
                             model: None,
                             temperature: None,
