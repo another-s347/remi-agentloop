@@ -7,12 +7,12 @@ use remi_agentloop_core::builder::AgentBuilder;
 use remi_agentloop_core::checkpoint::InMemoryCheckpointStore;
 use remi_agentloop_core::context::{ContextStore, ContextStoreExt, InMemoryStore};
 use remi_agentloop_core::error::AgentError;
-use remi_agentloop_core::types::{AgentEvent, ChatRequest, ChatResponseChunk, Message, Role};
+use remi_agentloop_core::types::{AgentEvent, ChatCtx, ChatResponseChunk, ModelRequest, Message, Role};
 use serde_json::json;
 
 #[derive(Clone)]
 struct RecordingModel {
-    requests: Arc<Mutex<Vec<ChatRequest>>>,
+    requests: Arc<Mutex<Vec<ModelRequest>>>,
     responses: Arc<Mutex<VecDeque<Vec<ChatResponseChunk>>>>,
 }
 
@@ -24,18 +24,19 @@ impl RecordingModel {
         }
     }
 
-    fn requests(&self) -> Vec<ChatRequest> {
+    fn requests(&self) -> Vec<ModelRequest> {
         self.requests.lock().unwrap().clone()
     }
 }
 
 impl Agent for RecordingModel {
-    type Request = ChatRequest;
+    type Request = ModelRequest;
     type Response = ChatResponseChunk;
     type Error = AgentError;
 
     async fn chat(
         &self,
+        _ctx: ChatCtx,
         req: Self::Request,
     ) -> Result<impl Stream<Item = Self::Response>, Self::Error> {
         self.requests.lock().unwrap().push(req);

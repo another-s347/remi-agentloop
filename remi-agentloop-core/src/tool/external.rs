@@ -175,7 +175,7 @@ where
                             let mut context_operation = None;
 
                             if !mine.is_empty() {
-                                let tool_ctx = ChatCtx::with_ids(
+                                let tool_ctx = ChatCtx::from_parts(
                                     state.thread_id.clone(),
                                     state.run_id.clone(),
                                     ChatCtxState {
@@ -183,6 +183,7 @@ where
                                         metadata: state.config.metadata.clone(),
                                         ..ChatCtxState::default()
                                     },
+                                    ctx.runtime().child(),
                                 );
                                 let resume_map = HashMap::new();
                                 let results = self

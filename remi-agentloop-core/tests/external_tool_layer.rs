@@ -147,3 +147,149 @@ async fn external_tool_layer_injects_executes_and_resumes() {
     )));
     assert!(events.iter().any(|event| matches!(event, AgentEvent::Done)));
 }
+
+#[path = "../examples/external_provider.rs"]
+mod example;
+use remi_agentloop_core::tool::provider::{ExternalToolProvider, ProviderToolRegistry};
+
+#[tokio::test]
+async fn provider_layer_streams_and_resumes_with_local_layer() {
+    let provider: Arc<dyn ExternalToolProvider> = Arc::new(example::Calculator("outer_add"));
+    let registry = ProviderToolRegistry::snapshot([provider], &Default::default()).unwrap();
+    let inner = RecordingInnerAgent::default();
+    let agent = inner
+        .clone()
+        .layer(DefaultToolRegistry::new().into_layer())
+        .layer(registry.into_layer());
+    let events = agent
+        .chat(ChatCtx::default(), LoopInput::start("hello"))
+        .await
+        .unwrap()
+        .collect::<Vec<_>>()
+        .await;
+    assert!(matches!(&inner.starts()[0], LoopInput::Start{extra_tools,..} if extra_tools.len()==1));
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, AgentEvent::ToolDelta{id,..} if id=="call-1")));
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, AgentEvent::TextDelta(t) if t=="resumed:42")));
+}
+
+#[tokio::test]
+async fn snapshot_routes_without_shadowing_and_leaves_unknown_calls_to_outer_layer() {
+    let a: Arc<dyn ExternalToolProvider> = Arc::new(example::Calculator("a"));
+    let b: Arc<dyn ExternalToolProvider> = Arc::new(example::Calculator("b"));
+    assert!(ProviderToolRegistry::snapshot([a.clone(), a.clone()], &Default::default()).is_err());
+    let registry = ProviderToolRegistry::snapshot([a, b], &Default::default()).unwrap();
+    let calls = ["a", "b", "missing"].map(|name| ParsedToolCall {
+        id: name.into(),
+        name: name.into(),
+        arguments: json!({"value":5}),
+    });
+    let results = registry
+        .execute_parallel(&calls, &Default::default(), &ChatCtx::default())
+        .await;
+    assert!(results[0].1.is_ok() && results[1].1.is_ok());
+    assert!(matches!(results[2].1, Err(AgentError::ToolNotFound(_))));
+    let mut bad = calls[0].clone();
+    bad.arguments = json!({});
+    assert!(registry
+        .invoke(bad, None, &ChatCtx::default())
+        .await
+        .is_err());
+    let inner = RecordingInnerAgent::default();
+    let agent = inner
+        .layer(registry.into_layer())
+        .layer(DefaultToolRegistry::new().tool(OuterAddTool).into_layer());
+    let events = agent
+        .chat(ChatCtx::default(), LoopInput::start("hello"))
+        .await
+        .unwrap()
+        .collect::<Vec<_>>()
+        .await;
+    assert!(events
+        .iter()
+        .any(|e| matches!(e,AgentEvent::TextDelta(t) if t=="resumed:42")));
+}
+
+struct Interrupting;
+impl ExternalToolProvider for Interrupting {
+    fn definitions(
+        &self,
+        ctx: &remi_agentloop_core::tool::ToolDefinitionContext,
+    ) -> Vec<remi_agentloop_core::tool::ToolDefinition> {
+        example::Calculator("outer_add").definitions(ctx)
+    }
+    fn execute(
+        &self,
+        req: remi_agentloop_core::tool::provider::ExternalToolRequest,
+    ) -> futures::future::BoxFuture<'_, remi_agentloop_core::tool::provider::ProviderResult> {
+        Box::pin(async move {
+            if req.context.is_cancelled() {
+                return Err(AgentError::tool("outer_add", "parent cancelled"));
+            }
+            if let Some(resume) = req.resume {
+                return Ok(ToolResult::Output(
+                    stream::iter([ToolOutput::text(resume.result.to_string())]).boxed(),
+                ));
+            }
+            Ok(ToolResult::Interrupt(
+                remi_agentloop_core::tool::InterruptRequest::new("approval", json!(null)),
+            ))
+        })
+    }
+}
+
+#[tokio::test]
+async fn provider_preserves_resume_and_layer_cancellation_boundary() {
+    use remi_agentloop_core::types::ResumePayload;
+    let provider: Arc<dyn ExternalToolProvider> = Arc::new(Interrupting);
+    let registry = ProviderToolRegistry::snapshot([provider], &Default::default()).unwrap();
+    let call = ParsedToolCall {
+        id: "c".into(),
+        name: "outer_add".into(),
+        arguments: json!({}),
+    };
+    let ctx = ChatCtx::default();
+    let ToolResult::Interrupt(interrupt) = registry.invoke(call.clone(), None, &ctx).await.unwrap()
+    else {
+        panic!("missing interrupt")
+    };
+    let resumes = std::collections::HashMap::from([(
+        "c".into(),
+        ResumePayload {
+            interrupt_id: interrupt.interrupt_id,
+            result: json!(42),
+        },
+    )]);
+    let (_, result) = registry
+        .execute_parallel(&[call], &resumes, &ctx)
+        .await
+        .pop()
+        .unwrap();
+    let ToolResult::Output(mut output) = result.unwrap() else {
+        panic!("missing result")
+    };
+    assert!(matches!(output.next().await,Some(ToolOutput::Result(c)) if c.text_content()=="42"));
+    for (cancel, expected) in [
+        (false, "layer-owned tool interrupts are not supported"),
+        (true, "parent cancelled"),
+    ] {
+        let inner = RecordingInnerAgent::default();
+        let agent = inner.layer(registry.clone().into_layer());
+        let ctx = ChatCtx::default();
+        if cancel {
+            ctx.cancel();
+        }
+        let events = agent
+            .chat(ctx, LoopInput::start("test"))
+            .await
+            .unwrap()
+            .collect::<Vec<_>>()
+            .await;
+        assert!(events
+            .iter()
+            .any(|e| matches!(e,AgentEvent::TextDelta(t) if t.contains(expected))));
+    }
+}

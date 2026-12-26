@@ -439,4 +439,5 @@ pub(crate) fn tool_to_definition(
 }
 
 pub mod external;
+pub mod provider;
 pub mod registry;

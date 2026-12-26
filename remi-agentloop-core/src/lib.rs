@@ -124,6 +124,7 @@ pub mod prelude {
     pub use crate::state::{step, Action, AgentPhase, AgentState, StepConfig, StepEvent};
     pub use crate::tool::{
         external::{ExternalToolAgent, ExternalToolHook, ExternalToolLayer},
+        provider::{ExternalToolProvider, ExternalToolRequest, ProviderResult, ProviderToolRegistry},
         registry::{
             AgentEventEnvelope, DefaultToolRegistry, NoopToolLayerHook, ToolLayer, ToolLayerAgent,
             ToolLayerHook, ToolRegistry,

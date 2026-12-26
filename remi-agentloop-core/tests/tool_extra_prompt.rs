@@ -83,7 +83,7 @@ impl Tool for MetadataHintTool {
         &self,
         _arguments: serde_json::Value,
         _resume: Option<remi_agentloop_core::types::ResumePayload>,
-        _ctx: &ChatCtx,
+        _ctx: ChatCtx,
     ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         Ok(ToolResult::Output(stream::iter(vec![ToolOutput::text(
             "ok",
@@ -123,7 +123,7 @@ impl Tool for StatefulPromptTool {
         &self,
         _arguments: serde_json::Value,
         _resume: Option<remi_agentloop_core::types::ResumePayload>,
-        ctx: &ChatCtx,
+        ctx: ChatCtx,
     ) -> Result<ToolResult<impl Stream<Item = ToolOutput> + 'static>, AgentError> {
         ctx.update_user_state(|user_state| {
             user_state["status"] = json!("warm");
