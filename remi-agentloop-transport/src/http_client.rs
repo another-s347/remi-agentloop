@@ -140,6 +140,16 @@ impl<T: HttpTransport> Agent for HttpSseClient<T> {
             Ok(stream! {
                 let mut lines: Pin<Box<_>> = lines;
                 while let Some(line) = lines.next().await {
+                    let line = match line {
+                        Ok(line) => line,
+                        Err(error) => {
+                            yield ProtocolEvent::Error {
+                                code: Some("http_stream_error".into()),
+                                message: error.to_string(),
+                            };
+                            return;
+                        }
+                    };
                     if ctx.is_cancelled() {
                         break;
                     }

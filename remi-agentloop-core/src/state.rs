@@ -61,8 +61,8 @@ use crate::error::AgentError;
 use crate::model::ChatModel;
 use crate::tool::ToolDefinition;
 use crate::types::{
-    ChatResponseChunk, FunctionCall, Message, ModelRequest, ParsedToolCall, RunId, StreamOptions,
-    ThreadId, ToolCallMessage, ToolCallOutcome,
+    ChatResponseChunk, ContextOperation, FunctionCall, Message, MessageId, ModelRequest,
+    ParsedToolCall, RunId, StreamOptions, ThreadId, ToolCallMessage, ToolCallOutcome,
 };
 
 // ── AgentState ────────────────────────────────────────────────────────────────
@@ -121,6 +121,15 @@ pub struct AgentState {
     /// Opaque user-defined state carried alongside the conversation.
     #[serde(default)]
     pub user_state: serde_json::Value,
+
+    /// User message that started the current run. Context operations cannot
+    /// replace this message or anything after it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run_start_message_id: Option<MessageId>,
+
+    /// Injected history messages retained by context replacement operations.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub protected_message_ids: Vec<MessageId>,
 }
 
 impl AgentState {
@@ -137,6 +146,40 @@ impl AgentState {
             model_call_seq: 0,
             phase: AgentPhase::Ready,
             user_state: serde_json::Value::Null,
+            run_start_message_id: None,
+            protected_message_ids: Vec::new(),
+        }
+    }
+
+    /// Apply a tool-requested context mutation before the next model call.
+    pub fn apply_context_operation(
+        &mut self,
+        operation: ContextOperation,
+    ) -> Result<(), AgentError> {
+        match operation {
+            ContextOperation::ReplacePriorContext { messages } => {
+                let run_start_id = self.run_start_message_id.as_ref().ok_or_else(|| {
+                    AgentError::other("context operation requires a current run boundary")
+                })?;
+                let boundary = self
+                    .messages
+                    .iter()
+                    .position(|message| &message.id == run_start_id)
+                    .ok_or_else(|| AgentError::other("current run boundary message is missing"))?;
+                let protected = self
+                    .protected_message_ids
+                    .iter()
+                    .collect::<std::collections::HashSet<_>>();
+                let mut next = self.messages[..boundary]
+                    .iter()
+                    .filter(|message| protected.contains(&message.id))
+                    .cloned()
+                    .collect::<Vec<_>>();
+                next.extend(messages);
+                next.extend(self.messages[boundary..].iter().cloned());
+                self.messages = next;
+                Ok(())
+            }
         }
     }
 
@@ -508,6 +551,11 @@ pub fn step<'a, M: ChatModel>(
                 ChatResponseChunk::Usage { prompt_tokens, completion_tokens, .. } => {
                     yield StepEvent::Usage { prompt_tokens, completion_tokens };
                 }
+                ChatResponseChunk::Error(error) => {
+                    state.phase = AgentPhase::Error;
+                    yield StepEvent::Error { state, error };
+                    return;
+                }
                 ChatResponseChunk::Done => break,
             }
         }
@@ -567,12 +615,12 @@ pub fn step<'a, M: ChatModel>(
 
 #[cfg(test)]
 mod tests {
-    use super::{apply_provider_request_overrides, metadata_flag};
-    use crate::types::{ChatRequest, Message};
+    use super::{apply_provider_request_overrides, metadata_flag, AgentState, StepConfig};
+    use crate::types::{ContextOperation, Message, ModelRequest};
     use serde_json::json;
 
-    fn request(model: &str, metadata: Option<serde_json::Value>) -> ChatRequest {
-        ChatRequest {
+    fn request(model: &str, metadata: Option<serde_json::Value>) -> ModelRequest {
+        ModelRequest {
             model: model.to_string(),
             messages: vec![Message::user("hello")],
             tools: None,
@@ -627,5 +675,72 @@ mod tests {
         let mut request = request("gpt-4o", Some(json!({ "thinking_enabled": false })));
         apply_provider_request_overrides(&mut request);
         assert!(!request.extra_body.contains_key("thinking"));
+    }
+
+    #[test]
+    fn replace_prior_context_preserves_protected_messages_and_current_run() {
+        let protected = Message::system("protected");
+        let old_user = Message::user("old user");
+        let old_assistant = Message::assistant("old assistant");
+        let current = Message::user("current user");
+        let current_id = current.id.clone();
+        let protected_id = protected.id.clone();
+        let current_assistant = Message::assistant("calling context tool");
+        let mut state = AgentState::new(StepConfig::new("test-model"));
+        state.messages = vec![
+            protected,
+            old_user,
+            old_assistant,
+            current,
+            current_assistant,
+        ];
+        state.run_start_message_id = Some(current_id);
+        state.protected_message_ids = vec![protected_id];
+
+        state
+            .apply_context_operation(ContextOperation::ReplacePriorContext {
+                messages: vec![Message::system("summary")],
+            })
+            .unwrap();
+
+        let text = state
+            .messages
+            .iter()
+            .map(|message| message.content.text_content())
+            .collect::<Vec<_>>();
+        assert_eq!(
+            text,
+            vec![
+                "protected",
+                "summary",
+                "current user",
+                "calling context tool"
+            ]
+        );
+    }
+
+    #[test]
+    fn replace_prior_context_requires_a_valid_run_boundary() {
+        let mut state = AgentState::new(StepConfig::new("test-model"));
+        state.messages = vec![Message::user("old")];
+        let error = state
+            .apply_context_operation(ContextOperation::ReplacePriorContext { messages: vec![] })
+            .unwrap_err();
+        assert!(error.to_string().contains("current run boundary"));
+    }
+
+    #[test]
+    fn context_boundaries_survive_checkpoint_serialization() {
+        let protected = Message::system("protected");
+        let current = Message::user("current");
+        let mut state = AgentState::new(StepConfig::new("test-model"));
+        state.messages = vec![protected.clone(), current.clone()];
+        state.run_start_message_id = Some(current.id.clone());
+        state.protected_message_ids = vec![protected.id.clone()];
+
+        let encoded = serde_json::to_vec(&state).unwrap();
+        let restored: AgentState = serde_json::from_slice(&encoded).unwrap();
+        assert_eq!(restored.run_start_message_id, Some(current.id));
+        assert_eq!(restored.protected_message_ids, vec![protected.id]);
     }
 }

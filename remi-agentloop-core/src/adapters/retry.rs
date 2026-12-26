@@ -1,22 +1,30 @@
 use crate::agent::{Agent, Layer};
+use crate::config::RetryPolicy;
 use crate::types::ChatCtx;
 use futures::Stream;
+use futures_timer::Delay;
 use std::future::Future;
 
-/// Retry layer — retries the Future (connection phase) on error
+/// Retry layer — retries the Future (connection phase) with exponential backoff.
 pub struct RetryLayer {
-    pub max_retries: usize,
+    pub policy: RetryPolicy,
 }
 
 impl RetryLayer {
     pub fn new(max_retries: usize) -> Self {
-        Self { max_retries }
+        let mut policy = RetryPolicy::default();
+        policy.max_retries = max_retries;
+        Self { policy }
+    }
+
+    pub fn with_policy(policy: RetryPolicy) -> Self {
+        Self { policy }
     }
 }
 
 pub struct RetryAgent<A> {
     inner: A,
-    max_retries: usize,
+    policy: RetryPolicy,
 }
 
 impl<A: Agent> Layer<A> for RetryLayer
@@ -28,7 +36,7 @@ where
     fn layer(self, inner: A) -> RetryAgent<A> {
         RetryAgent {
             inner,
-            max_retries: self.max_retries,
+            policy: self.policy,
         }
     }
 }
@@ -47,15 +55,24 @@ where
         ctx: ChatCtx,
         req: Self::Request,
     ) -> impl Future<Output = Result<impl Stream<Item = Self::Response>, Self::Error>> {
-        let max = self.max_retries;
+        let policy = self.policy.clone();
         async move {
             let mut last_err = None;
-            for attempt in 0..=max {
+            for attempt in 0..=policy.max_retries {
                 match self.inner.chat(ctx.clone(), req.clone()).await {
                     Ok(stream) => return Ok(stream),
                     Err(e) => {
-                        if attempt < max {
-                            eprintln!("[remi] retry {}/{}: {:?}", attempt + 1, max, e);
+                        if attempt < policy.max_retries {
+                            eprintln!(
+                                "[remi] retry {}/{}: {:?}",
+                                attempt + 1,
+                                policy.max_retries,
+                                e
+                            );
+                            let delay = policy.delay_for_retry(attempt, None);
+                            if !delay.is_zero() {
+                                Delay::new(delay).await;
+                            }
                         }
                         last_err = Some(e);
                     }

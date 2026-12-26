@@ -1,5 +1,7 @@
 use crate::error::AgentError;
-use crate::types::{ChatCtx, Content, InterruptId, ResumePayload, RunId, ThreadId};
+use crate::types::{
+    ChatCtx, Content, ContextOperation, InterruptId, ResumePayload, RunId, ThreadId,
+};
 use futures::Stream;
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -41,6 +43,9 @@ pub enum ToolOutput {
         event_type: String,
         extra: serde_json::Value,
     },
+    /// Mutate the conversation context before the next model call. This is
+    /// control output and is not appended as a tool-result message.
+    ContextOperation(ContextOperation),
     /// Final result content (text and/or images) — appended to the conversation
     /// as a tool-result message.
     Result(Content),
@@ -434,4 +439,5 @@ pub(crate) fn tool_to_definition(
 }
 
 pub mod external;
+pub mod provider;
 pub mod registry;

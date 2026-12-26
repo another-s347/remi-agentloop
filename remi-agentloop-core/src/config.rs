@@ -22,7 +22,7 @@ mod rate_limit_retry_defaults {
     }
 }
 
-/// Backoff policy for retrying model calls that fail with HTTP 429.
+/// Backoff policy for retrying transient model-call failures.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RateLimitRetryPolicy {
     #[serde(default = "rate_limit_retry_defaults::max_retries")]
@@ -111,6 +111,11 @@ impl RateLimitRetryPolicy {
         Some(policy)
     }
 }
+
+/// Preferred name for the model retry policy.
+///
+/// `RateLimitRetryPolicy` remains available for source and wire compatibility.
+pub type RetryPolicy = RateLimitRetryPolicy;
 
 /// Runtime configuration for an agent invocation.
 ///

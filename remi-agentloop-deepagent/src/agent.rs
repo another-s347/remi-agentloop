@@ -149,6 +149,7 @@ impl<M: ChatModel + Clone + Send + Sync + 'static> DeepAgent<M> {
 
                             let resume_map = HashMap::new();
                             let mut all_outcomes: Vec<ToolCallOutcome> = completed_results;
+                            let mut context_operation = None;
 
                             if !local.is_empty() {
                                 ctx.update(|ctx_state| {
@@ -188,6 +189,16 @@ impl<M: ChatModel + Clone + Send + Sync + 'static> DeepAgent<M> {
                                                             }),
                                                         });
                                                     }
+                                                    ToolOutput::ContextOperation(operation) => {
+                                                        if context_operation.replace(operation).is_some() {
+                                                            yield DeepAgentEvent::Agent(AgentEvent::Error(
+                                                                AgentError::other(
+                                                                    "multiple context operations in one tool batch are not allowed"
+                                                                )
+                                                            ));
+                                                            return;
+                                                        }
+                                                    }
                                                     ToolOutput::Delta(_) => {}
                                                 }
                                             }
@@ -209,6 +220,13 @@ impl<M: ChatModel + Clone + Send + Sync + 'static> DeepAgent<M> {
 
                                 // Write back user_state mutations from todo tools
                                 state.user_state = ctx.user_state();
+                            }
+
+                            if let Some(operation) = context_operation {
+                                if let Err(error) = state.apply_context_operation(operation) {
+                                    yield DeepAgentEvent::Agent(AgentEvent::Error(error));
+                                    return;
+                                }
                             }
 
                             if !external.is_empty() {
@@ -568,6 +586,7 @@ fn inject_extra_tools(input: LoopInput, extra: Vec<ToolDefinition>) -> LoopInput
         LoopInput::Start {
             message,
             history,
+            protected_message_ids,
             mut extra_tools,
             model,
             temperature,
@@ -579,6 +598,7 @@ fn inject_extra_tools(input: LoopInput, extra: Vec<ToolDefinition>) -> LoopInput
             LoopInput::Start {
                 message,
                 history,
+                protected_message_ids,
                 extra_tools,
                 model,
                 temperature,

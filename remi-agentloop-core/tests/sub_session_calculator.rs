@@ -262,6 +262,7 @@ impl Tool for CalculatorSubAgentTool {
                         return;
                     }
                     AgentEvent::ThinkingStart
+                    | AgentEvent::ThinkingDelta(_)
                     | AgentEvent::ThinkingEnd { .. }
                     | AgentEvent::ToolDelta { .. }
                     | AgentEvent::Interrupt { .. }

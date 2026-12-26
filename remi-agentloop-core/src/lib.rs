@@ -115,7 +115,7 @@ pub mod prelude {
         Checkpoint, CheckpointId, CheckpointStatus, CheckpointStore, InMemoryCheckpointStore,
         NoCheckpointStore,
     };
-    pub use crate::config::{AgentConfig, ConfigProvider};
+    pub use crate::config::{AgentConfig, ConfigProvider, RateLimitRetryPolicy, RetryPolicy};
     pub use crate::context::{ContextStore, ContextStoreExt, InMemoryStore, NoStore};
     pub use crate::error::AgentError;
     pub use crate::interrupt::{InterruptHandler, InterruptRouter};
@@ -124,6 +124,7 @@ pub mod prelude {
     pub use crate::state::{step, Action, AgentPhase, AgentState, StepConfig, StepEvent};
     pub use crate::tool::{
         external::{ExternalToolAgent, ExternalToolHook, ExternalToolLayer},
+        provider::{ExternalToolProvider, ExternalToolRequest, ProviderResult, ProviderToolRegistry},
         registry::{
             AgentEventEnvelope, DefaultToolRegistry, NoopToolLayerHook, ToolLayer, ToolLayerAgent,
             ToolLayerHook, ToolRegistry,
@@ -135,9 +136,9 @@ pub mod prelude {
     pub use crate::types::{
         AgentEvent, CancellationToken, ChatCtx, ChatCtxState, ChatInput, ChatReplayCursor,
         ChatRequest, ChatResponseChunk, ChatRuntime, ChatSessionBundle, Content, ContentPart,
-        InterruptId, InterruptInfo, LoopInput, Message, MessageId, ModelRequest, ParsedToolCall,
-        ResumePayload, ResumeRoute, Role, RunId, SpanId, SpanKind, SpanNode, SubSessionEvent,
-        ThreadId, ToolCallFrame, ToolCallOutcome, ToolCallResult,
+        ContextOperation, InterruptId, InterruptInfo, LoopInput, Message, MessageId, ModelRequest,
+        ParsedToolCall, ResumePayload, ResumeRoute, Role, RunId, SpanId, SpanKind, SpanNode,
+        SubSessionEvent, ThreadId, ToolCallFrame, ToolCallOutcome, ToolCallResult,
     };
     pub use crate::union::{Union2, Union3, Union4};
 }

@@ -2154,6 +2154,7 @@ dependencies = [
  "base64",
  "chrono",
  "futures",
+ "futures-timer",
  "pin-project-lite",
  "remi-agentloop-macros",
  "schemars",

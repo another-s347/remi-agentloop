@@ -100,6 +100,7 @@ impl<R: ToolRegistry> ToolRegistry for FileBackedRegistry<R> {
                         // Collect the full stream
                         let mut deltas: Vec<String> = Vec::new();
                         let mut customs: Vec<(String, serde_json::Value)> = Vec::new();
+                        let mut context_operations = Vec::new();
                         let mut final_result: Option<String> = None;
                         while let Some(item) = stream.next().await {
                             match item {
@@ -107,6 +108,9 @@ impl<R: ToolRegistry> ToolRegistry for FileBackedRegistry<R> {
                                 ToolOutput::SubSession(_) => {}
                                 ToolOutput::Custom { event_type, extra } => {
                                     customs.push((event_type, extra));
+                                }
+                                ToolOutput::ContextOperation(operation) => {
+                                    context_operations.push(operation);
                                 }
                                 ToolOutput::Result(c) => final_result = Some(c.text_content()),
                             }
@@ -150,12 +154,16 @@ impl<R: ToolRegistry> ToolRegistry for FileBackedRegistry<R> {
                         let new_result_str: String = new_result_str;
                         let deltas_owned: Vec<String> = deltas;
                         let customs_owned: Vec<(String, serde_json::Value)> = customs;
+                        let context_operations_owned = context_operations;
                         let s = async_stream::stream! {
                             for d in deltas_owned {
                                 yield ToolOutput::Delta(d);
                             }
                             for (event_type, extra) in customs_owned {
                                 yield ToolOutput::Custom { event_type, extra };
+                            }
+                            for operation in context_operations_owned {
+                                yield ToolOutput::ContextOperation(operation);
                             }
                             yield ToolOutput::text(new_result_str);
                         };

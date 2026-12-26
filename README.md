@@ -28,6 +28,10 @@ Tools are defined with a `#[tool]` proc-macro: the doc comment becomes the descr
 
 For tools that live outside the loop (e.g. in an outer orchestration layer), the raw `step()` API surfaces `NeedToolExecution` events so any caller can execute tools externally and feed results back.
 
+For a provider-backed registry, complete discovery first and call `ProviderToolRegistry::snapshot` with the providers and the current run's `ToolDefinitionContext`. A snapshot is immutable and rejects duplicate names. Build a separate snapshot for each run; do not share credentials or `ChatCtx` across connections. See the [calculator example](remi-agentloop-core/examples/external_provider.rs) (`cargo run -p remi-agentloop-core --example external_provider`).
+
+`into_layer()` handles matching calls and passes other calls to the outer layer. Layer-owned interrupts currently produce a tool error. Hosts that need approval or interrupt/resume semantics should drive `invoke` or `execute_parallel` directly, passing resume payloads by call ID. The provider owns cancellation of in-flight work when the future or stream is dropped.
+
 Tools that require human or policy approval can pause the loop by returning `ToolResult::Interrupt`. The agent emits `AgentEvent::Interrupt`, saves a resumable checkpoint, and waits. The caller resumes the exact same run with `ChatInput::Resume` after collecting approvals — the `RunId` and tracer chain are preserved across the pause.
 
 ### WASM

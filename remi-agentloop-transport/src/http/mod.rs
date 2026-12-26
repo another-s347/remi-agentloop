@@ -132,7 +132,7 @@ pub trait HttpTransport: Clone + 'static {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn sse_lines(
     body: Pin<Box<dyn Stream<Item = Result<Vec<u8>, HttpTransportError>> + Send>>,
-) -> Pin<Box<dyn Stream<Item = String> + Send>> {
+) -> Pin<Box<dyn Stream<Item = Result<String, HttpTransportError>> + Send>> {
     use futures::StreamExt;
 
     Box::pin(async_stream::stream! {
@@ -151,10 +151,13 @@ pub fn sse_lines(
                         let line = String::from_utf8_lossy(&line_bytes)
                             .trim_end_matches('\r')
                             .to_string();
-                        yield line;
+                        yield Ok(line);
                     }
                 }
-                Err(_) => break,
+                Err(error) => {
+                    yield Err(error);
+                    return;
+                }
             }
         }
 
@@ -162,7 +165,7 @@ pub fn sse_lines(
         if !buf.is_empty() {
             let line = String::from_utf8_lossy(&buf).trim().to_string();
             if !line.is_empty() {
-                yield line;
+                yield Ok(line);
             }
         }
     })
@@ -172,7 +175,7 @@ pub fn sse_lines(
 #[cfg(target_arch = "wasm32")]
 pub fn sse_lines(
     body: Pin<Box<dyn Stream<Item = Result<Vec<u8>, HttpTransportError>>>>,
-) -> Pin<Box<dyn Stream<Item = String>>> {
+) -> Pin<Box<dyn Stream<Item = Result<String, HttpTransportError>>>> {
     use futures::StreamExt;
 
     Box::pin(async_stream::stream! {
@@ -189,17 +192,20 @@ pub fn sse_lines(
                         let line = String::from_utf8_lossy(&line_bytes)
                             .trim_end_matches('\r')
                             .to_string();
-                        yield line;
+                        yield Ok(line);
                     }
                 }
-                Err(_) => break,
+                Err(error) => {
+                    yield Err(error);
+                    return;
+                }
             }
         }
 
         if !buf.is_empty() {
             let line = String::from_utf8_lossy(&buf).trim().to_string();
             if !line.is_empty() {
-                yield line;
+                yield Ok(line);
             }
         }
     })

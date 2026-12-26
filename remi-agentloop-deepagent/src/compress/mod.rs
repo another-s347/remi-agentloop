@@ -175,6 +175,7 @@ where
             LoopInput::Start {
                 message,
                 history,
+                protected_message_ids,
                 extra_tools,
                 model,
                 temperature,
@@ -186,6 +187,7 @@ where
                 LoopInput::Start {
                     message,
                     history,
+                    protected_message_ids,
                     extra_tools,
                     model,
                     temperature,

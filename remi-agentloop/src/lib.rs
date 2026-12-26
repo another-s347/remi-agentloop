@@ -86,7 +86,7 @@ pub mod prelude {
     pub use remi_transport::ReqwestTransport;
 
     // Model
-    pub use remi_model::OpenAIClient;
+    pub use remi_model::{MiMoClient, OpenAIClient};
 
     // Tracing
     #[cfg(feature = "tracing-sentry")]

@@ -14,6 +14,7 @@ tracing-sentry = ["dep:sentry"]
 remi-agentloop-macros = { path = "../remi-agentloop-macros" }
 
 futures = { workspace = true }
+futures-timer = { workspace = true }
 async-stream = { workspace = true }
 pin-project-lite = { workspace = true }
 tokio = { workspace = true, optional = true }
